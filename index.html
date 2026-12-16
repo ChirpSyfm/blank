@@ -3,10 +3,10 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
-<title>Tracker</title>
+<title>The Tracker</title>
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
-<meta name="apple-mobile-web-app-title" content="Tracker">
+<meta name="apple-mobile-web-app-title" content="The Tracker">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="theme-color" content="#2a2a2a">
 <meta name="format-detection" content="telephone=no">
@@ -212,15 +212,66 @@
   .wrow .dot.none { border: 2px solid var(--empty); }
 
   /* Year view */
-  .yhead { margin: 22px 4px 4px; font-size: 24px; font-weight: 700; }
-  .yblock:first-child .yhead { margin-top: 6px; }
-  .yhead.current { color: #fff; }
-  .yblock:not(.current) .yhead { color: #bdbdbd; }
+  /* Year view: one year per page, swipe up/down to move exactly one year */
+  main.paged { overflow: hidden; padding: 0; }
+  .pager { position: absolute; inset: 0; touch-action: none; will-change: transform; }
+  .page { position: absolute; left: 0; right: 0; height: 100%; padding: 2px 12px 0; overflow: hidden; }
+  .yblock { transform-origin: top center; }
+  .yhead { margin: 4px 4px 2px; font-size: 24px; font-weight: 700; color: #bdbdbd; }
+  .yblock.current .yhead { color: #fff; }
+
+  /* Fast scroller on the right side */
+  .scrub {
+    position: absolute;
+    right: 0;
+    top: 16px;
+    bottom: 16px;
+    width: 40px;
+    z-index: 5;
+    opacity: 0;
+    pointer-events: none;
+    transition: opacity 0.3s;
+    touch-action: none;
+  }
+  .scrub.show { opacity: 1; pointer-events: auto; }
+  .scrub::before {
+    content: "";
+    position: absolute;
+    right: 12px;
+    top: 0;
+    bottom: 0;
+    width: 4px;
+    border-radius: 2px;
+    background: #4a4a4a;
+  }
+  .scrub .thumb {
+    position: absolute;
+    right: 6px;
+    width: 16px;
+    height: 32px;
+    margin-top: -16px;
+    border-radius: 8px;
+    background: #d0d0d0;
+    box-shadow: 0 1px 6px rgba(0,0,0,0.4);
+  }
+  .scrub .bubble {
+    position: absolute;
+    right: 34px;
+    margin-top: -20px;
+    padding: 8px 14px;
+    border-radius: 12px;
+    background: #e8e8e8;
+    color: #1b1b1b;
+    font-size: 20px;
+    font-weight: 700;
+    display: none;
+  }
+  .scrub.active .bubble { display: block; }
   .year {
     display: grid;
     grid-template-columns: repeat(3, 1fr);
-    gap: 18px 12px;
-    padding-top: 8px;
+    gap: 10px 12px;
+    padding-top: 4px;
   }
   .mini { display: block; align-self: start; text-align: left; padding: 4px; border-radius: 10px; }
   .mini:active { background: var(--panel); }
@@ -473,8 +524,9 @@
     main.appendChild(list);
   }
 
-  // ---- Year view: one long list of years you scroll through (up = earlier, down = later) ----
-  var yrFrom, yrTo, yearsBox;
+  // ---- Year view: one year per page. A swipe moves exactly one year; the side scroller jumps far. ----
+  var pager = null, animating = false;
+  var SCRUB_FROM = 2000, SCRUB_TO = today().getFullYear() + 10;
 
   function yearBlock(y) {
     var t = today();
@@ -517,42 +569,126 @@
   function renderYear() {
     var y = cursor.getFullYear();
     $("title").textContent = String(y);
-    yrFrom = y - 2;
-    yrTo = y + 2;
-    yearsBox = el("div", "years");
-    for (var yy = yrFrom; yy <= yrTo; yy++) yearsBox.appendChild(yearBlock(yy));
-    main.appendChild(yearsBox);
-    main.scrollTop = yearsBox.querySelector('[data-year="' + y + '"]').offsetTop - 4;
+    pager = el("div", "pager");
+    [-1, 0, 1].forEach(function (o) {
+      var pg = el("div", "page");
+      pg.style.top = (o * 100) + "%";
+      pg.appendChild(yearBlock(y + o));
+      pager.appendChild(pg);
+    });
+    main.appendChild(pager);
+    main.appendChild(scrub);
+    placeThumb(y);
+    // Shrink a year to fit the screen if it's too tall
+    Array.prototype.forEach.call(pager.children, function (pg) {
+      var blk = pg.firstChild, h = blk.offsetHeight, room = pg.clientHeight - 6;
+      if (h > room) blk.style.transform = "scale(" + (room / h) + ")";
+    });
   }
 
-  function onYearScroll() {
-    if (view !== "year" || !yearsBox) return;
-    var top = main.scrollTop;
+  // Finish a swipe: dir 1 = next year, -1 = previous year, 0 = bounce back
+  function settle(dir) {
+    if (!pager) return;
+    var H = main.clientHeight;
+    animating = true;
+    pager.style.transition = "transform 0.32s cubic-bezier(0.25, 0.8, 0.25, 1)";
+    pager.style.transform = "translateY(" + (-dir * H) + "px)";
+    setTimeout(function () {
+      animating = false;
+      if (dir) { cursor = new Date(cursor.getFullYear() + dir, 0, 1); render(); }
+      else if (pager) pager.style.transition = "";
+    }, 330);
+  }
 
-    // Add more years as you get near either end
-    if (top < main.clientHeight) {
-      var before = main.scrollHeight;
-      for (var i = 0; i < 2; i++) yearsBox.insertBefore(yearBlock(--yrFrom), yearsBox.firstChild);
-      main.scrollTop = top + (main.scrollHeight - before);
-      top = main.scrollTop;
-    }
-    if (top + main.clientHeight > main.scrollHeight - main.clientHeight) {
-      for (var j = 0; j < 2; j++) yearsBox.appendChild(yearBlock(++yrTo));
-    }
+  var drag = null;
+  main.addEventListener("touchstart", function (e) {
+    if (view !== "year" || animating || !pager) return;
+    drag = { y: e.touches[0].clientY, t: Date.now(), dy: 0 };
+    pager.style.transition = "none";
+  }, { passive: true });
+  main.addEventListener("touchmove", function (e) {
+    if (!drag) return;
+    var H = main.clientHeight;
+    drag.dy = Math.max(-H, Math.min(H, e.touches[0].clientY - drag.y));
+    if (Math.abs(drag.dy) > 6) e.preventDefault();
+    pager.style.transform = "translateY(" + drag.dy + "px)";
+    if (Math.abs(drag.dy) > 20) showScrub();
+  }, { passive: false });
+  function endDrag() {
+    if (!drag) return;
+    var d = drag, H = main.clientHeight;
+    drag = null;
+    var v = d.dy / Math.max(1, Date.now() - d.t); // speed in px per ms
+    var dir = 0;
+    if (d.dy < -H * 0.2 || (v < -0.35 && d.dy < -30)) dir = 1;
+    else if (d.dy > H * 0.2 || (v > 0.35 && d.dy > 30)) dir = -1;
+    settle(dir);
+  }
+  main.addEventListener("touchend", endDrag);
+  main.addEventListener("touchcancel", function () { if (drag) { drag = null; settle(0); } });
 
-    // Which year is at the top of the screen?
-    var shown = yrFrom, blocks = yearsBox.children;
-    for (var k = 0; k < blocks.length; k++) {
-      if (blocks[k].offsetTop <= top + 60) shown = +blocks[k].dataset.year; else break;
-    }
-    if (shown !== cursor.getFullYear()) {
-      cursor = new Date(shown, 0, 1);
-      $("title").textContent = String(shown);
-      history.replaceState(null, "", "#year/" + key(cursor));
-      $("todayBtn").classList.toggle("show", !inCurrentPeriod());
+  // Mouse wheel / trackpad: one year per scroll gesture
+  var wheelAcc = 0, wheelLock = false, wheelIdle;
+  main.addEventListener("wheel", function (e) {
+    if (view !== "year") return;
+    e.preventDefault();
+    showScrub();
+    clearTimeout(wheelIdle);
+    wheelIdle = setTimeout(function () { wheelAcc = 0; wheelLock = false; }, 250);
+    if (wheelLock || animating) return;
+    wheelAcc += e.deltaY;
+    if (Math.abs(wheelAcc) > 40) { settle(wheelAcc > 0 ? 1 : -1); wheelLock = true; wheelAcc = 0; }
+  }, { passive: false });
+
+  // Side scroller: shows up while you swipe, stays a few seconds, drag it to jump many years
+  var scrub = el("div", "scrub"), thumb = el("div", "thumb"), bubble = el("div", "bubble");
+  scrub.appendChild(thumb);
+  scrub.appendChild(bubble);
+  var hideTimer, scrubYear = null;
+  function placeThumb(y) {
+    var f = Math.max(0, Math.min(1, (y - SCRUB_FROM) / (SCRUB_TO - SCRUB_FROM)));
+    thumb.style.top = bubble.style.top = (f * 100) + "%";
+  }
+  function showScrub() {
+    scrub.classList.add("show");
+    clearTimeout(hideTimer);
+    hideTimer = setTimeout(function () {
+      if (scrubYear == null) scrub.classList.remove("show");
+    }, 3000);
+  }
+  function scrubTo(e) {
+    var r = scrub.getBoundingClientRect();
+    var f = Math.max(0, Math.min(1, (e.touches[0].clientY - r.top) / r.height));
+    var y = Math.round(SCRUB_FROM + f * (SCRUB_TO - SCRUB_FROM));
+    if (y !== scrubYear) {
+      scrubYear = y;
+      bubble.textContent = y;
+      $("title").textContent = String(y);
+      placeThumb(y);
     }
   }
-  main.addEventListener("scroll", onYearScroll, { passive: true });
+  scrub.addEventListener("touchstart", function (e) {
+    e.stopPropagation();
+    e.preventDefault();
+    clearTimeout(hideTimer);
+    scrub.classList.add("active");
+    scrubTo(e);
+  }, { passive: false });
+  scrub.addEventListener("touchmove", function (e) {
+    e.stopPropagation();
+    e.preventDefault();
+    scrubTo(e);
+  }, { passive: false });
+  function endScrub(e) {
+    e.stopPropagation();
+    scrub.classList.remove("active");
+    var y = scrubYear;
+    scrubYear = null;
+    if (y != null && y !== cursor.getFullYear()) { cursor = new Date(y, 0, 1); render(); }
+    showScrub();
+  }
+  scrub.addEventListener("touchend", endScrub);
+  scrub.addEventListener("touchcancel", endScrub);
 
   function inCurrentPeriod() {
     var t = today();
@@ -564,7 +700,8 @@
   function render() {
     history.replaceState(null, "", "#" + view + "/" + key(cursor));
     main.innerHTML = "";
-    yearsBox = null;
+    pager = null;
+    main.classList.toggle("paged", view === "year");
     if (view === "week") renderWeek();
     else if (view === "year") renderYear();
     else renderMonth();
