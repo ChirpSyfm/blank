@@ -146,7 +146,9 @@
     -webkit-overflow-scrolling: touch;
     overscroll-behavior: contain;
     padding: 4px 12px 24px;
+    position: relative;
   }
+  .arrow.hide { visibility: hidden; }
 
   .dot {
     border-radius: 50%;
@@ -210,6 +212,10 @@
   .wrow .dot.none { border: 2px solid var(--empty); }
 
   /* Year view */
+  .yhead { margin: 22px 4px 4px; font-size: 24px; font-weight: 700; }
+  .yblock:first-child .yhead { margin-top: 6px; }
+  .yhead.current { color: #fff; }
+  .yblock:not(.current) .yhead { color: #bdbdbd; }
   .year {
     display: grid;
     grid-template-columns: repeat(3, 1fr);
@@ -467,9 +473,15 @@
     main.appendChild(list);
   }
 
-  function renderYear() {
-    var y = cursor.getFullYear(), t = today();
-    $("title").textContent = String(y);
+  // ---- Year view: one long list of years you scroll through (up = earlier, down = later) ----
+  var yrFrom, yrTo, yearsBox;
+
+  function yearBlock(y) {
+    var t = today();
+    var block = el("section", "yblock");
+    block.dataset.year = y;
+    if (y === t.getFullYear()) block.classList.add("current");
+    block.appendChild(el("h2", "yhead", y));
     var wrap = el("div", "year");
     for (var m = 0; m < 12; m++) {
       var card = el("button", "mini");
@@ -498,8 +510,49 @@
       })(m);
       wrap.appendChild(card);
     }
-    main.appendChild(wrap);
+    block.appendChild(wrap);
+    return block;
   }
+
+  function renderYear() {
+    var y = cursor.getFullYear();
+    $("title").textContent = String(y);
+    yrFrom = y - 2;
+    yrTo = y + 2;
+    yearsBox = el("div", "years");
+    for (var yy = yrFrom; yy <= yrTo; yy++) yearsBox.appendChild(yearBlock(yy));
+    main.appendChild(yearsBox);
+    main.scrollTop = yearsBox.querySelector('[data-year="' + y + '"]').offsetTop - 4;
+  }
+
+  function onYearScroll() {
+    if (view !== "year" || !yearsBox) return;
+    var top = main.scrollTop;
+
+    // Add more years as you get near either end
+    if (top < main.clientHeight) {
+      var before = main.scrollHeight;
+      for (var i = 0; i < 2; i++) yearsBox.insertBefore(yearBlock(--yrFrom), yearsBox.firstChild);
+      main.scrollTop = top + (main.scrollHeight - before);
+      top = main.scrollTop;
+    }
+    if (top + main.clientHeight > main.scrollHeight - main.clientHeight) {
+      for (var j = 0; j < 2; j++) yearsBox.appendChild(yearBlock(++yrTo));
+    }
+
+    // Which year is at the top of the screen?
+    var shown = yrFrom, blocks = yearsBox.children;
+    for (var k = 0; k < blocks.length; k++) {
+      if (blocks[k].offsetTop <= top + 60) shown = +blocks[k].dataset.year; else break;
+    }
+    if (shown !== cursor.getFullYear()) {
+      cursor = new Date(shown, 0, 1);
+      $("title").textContent = String(shown);
+      history.replaceState(null, "", "#year/" + key(cursor));
+      $("todayBtn").classList.toggle("show", !inCurrentPeriod());
+    }
+  }
+  main.addEventListener("scroll", onYearScroll, { passive: true });
 
   function inCurrentPeriod() {
     var t = today();
@@ -511,6 +564,7 @@
   function render() {
     history.replaceState(null, "", "#" + view + "/" + key(cursor));
     main.innerHTML = "";
+    yearsBox = null;
     if (view === "week") renderWeek();
     else if (view === "year") renderYear();
     else renderMonth();
@@ -521,6 +575,9 @@
       if (on) $("pill").style.transform = "translateX(" + (i * 100) + "%)";
     });
     $("todayBtn").classList.toggle("show", !inCurrentPeriod());
+    // In the year view you scroll instead of using arrows
+    $("prev").classList.toggle("hide", view === "year");
+    $("next").classList.toggle("hide", view === "year");
   }
 
   function setView(v) {
@@ -669,7 +726,7 @@
     sx = e.touches[0].clientX; sy = e.touches[0].clientY;
   }, { passive: true });
   main.addEventListener("touchend", function (e) {
-    if (sx == null) return;
+    if (sx == null || view === "year") return;
     var dx = e.changedTouches[0].clientX - sx, dy = e.changedTouches[0].clientY - sy;
     if (Math.abs(dx) > 60 && Math.abs(dx) > Math.abs(dy) * 1.5) step(dx < 0 ? 1 : -1);
     sx = null;
