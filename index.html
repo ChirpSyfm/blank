@@ -763,15 +763,44 @@
   // ---- Color: 0 red -> 5 orange -> 10 bright green ----
   // A day you can't remember: shown as a plain grey dot, left out of the average
   var BLANK = -1, BLANK_COLOR = "#6b6b6b";
-  function color(score) {
+  // Goon Tracker keeps the original bright colors
+  function brightColor(score) {
     var hue = score <= 5 ? (score / 5) * 32 : 32 + ((score - 5) / 5) * 96;
     var light = score >= 9 ? 50 : 52;
     return "hsl(" + hue.toFixed(0) + ", 92%, " + light + "%)";
   }
+  // Day Tracker: muted colors. Dark red at the bottom, a softer red, orange in the middle,
+  // a lighter green around 7-8 and a dark mint green at 10. Scores in between blend.
+  var DAY_STOPS = [
+    [0, [134, 56, 58]],   // dark red
+    [1, [143, 62, 61]],
+    [3, [180, 86, 72]],   // red, not as dark
+    [5, [201, 138, 78]],  // orange
+    [7, [156, 192, 136]], // lighter green
+    [8, [134, 193, 154]],
+    [10, [60, 139, 112]]  // dark mint green
+  ];
+  function dayRGB(score) {
+    score = Math.max(0, Math.min(10, score));
+    for (var i = 1; i < DAY_STOPS.length; i++) {
+      var a = DAY_STOPS[i - 1], b = DAY_STOPS[i];
+      if (score <= b[0]) {
+        var t = (score - a[0]) / (b[0] - a[0]);
+        return a[1].map(function (v, j) { return Math.round(v + (b[1][j] - v) * t); });
+      }
+    }
+    return DAY_STOPS[DAY_STOPS.length - 1][1];
+  }
+  function color(score) { return "rgb(" + dayRGB(score).join(",") + ")"; }
+  // White or near-black writing, whichever reads better on that color
+  function inkFor(score) {
+    var c = dayRGB(score), lum = (0.299 * c[0] + 0.587 * c[1] + 0.114 * c[2]) / 255;
+    return lum > 0.55 ? "#1b1b1b" : "#fff";
+  }
 
   // Goon tracker colors: green = clean day, orange = gooned without porn, red = watched porn.
   // Porn always wins: any day with porn is red, whether or not you gooned.
-  var GOON_COLORS = { clean: color(10), gooned: color(5), porn: color(0) };
+  var GOON_COLORS = { clean: brightColor(10), gooned: brightColor(5), porn: brightColor(0) };
   function goonKind(g) { return g.porn ? "porn" : g.gooned ? "gooned" : "clean"; }
   var GOON_LABEL = { clean: "Clean", porn: "Porn", gooned: "Gooned" };
 
@@ -935,6 +964,7 @@
     } else {
       var avg = sum / counted;
       ring.style.background = color(avg);
+      ring.style.color = inkFor(avg);
       ring.textContent = avg.toFixed(1);
       txt.appendChild(el("div", "big", avg.toFixed(1) + " out of 10"));
       txt.appendChild(el("div", "small",
@@ -1529,6 +1559,7 @@
   for (var s = 0; s <= 10; s++) {
     var b = el("button", null, s);
     b.style.background = color(s);
+    b.style.color = inkFor(s);
     b.onclick = (function (val) { return function () { pick(val); }; })(s);
     scoresBox.appendChild(b);
   }
