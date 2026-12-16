@@ -107,6 +107,7 @@
   .today-btn.show { visibility: visible; }
 
   .seg {
+    position: relative;
     display: flex;
     margin-top: 10px;
     background: var(--panel);
@@ -120,8 +121,23 @@
     font-size: 14px;
     font-weight: 500;
     color: var(--dim);
+    position: relative;
+    z-index: 1;
+    transition: color 0.3s;
   }
-  .seg button.on { background: #505050; color: var(--text); }
+  .seg button.on { color: var(--text); }
+  /* Highlight that slides between Week / Month / Year */
+  .seg .pill {
+    position: absolute;
+    top: 3px;
+    bottom: 3px;
+    left: 3px;
+    width: calc((100% - 6px) / 3);
+    border-radius: 8px;
+    background: #505050;
+    pointer-events: none;
+  }
+  .seg.ready .pill { transition: transform 0.35s cubic-bezier(0.3, 0.8, 0.25, 1); }
 
   /* Main scroll area */
   main {
@@ -282,6 +298,7 @@
   </div>
   <button class="today-btn" id="todayBtn">Today</button>
   <div class="seg" id="seg">
+    <span class="pill" id="pill"></span>
     <button data-view="week">Week</button>
     <button data-view="month">Month</button>
     <button data-view="year">Year</button>
@@ -426,7 +443,12 @@
       }
       card.appendChild(g);
       card.onclick = (function (mm) {
-        return function () { cursor = new Date(y, mm, 1); setView("month"); };
+        return function () {
+          var from = this.getBoundingClientRect();
+          cursor = new Date(y, mm, 1);
+          setView("month");
+          zoomFrom(from);
+        };
       })(m);
       wrap.appendChild(card);
     }
@@ -446,8 +468,11 @@
     if (view === "week") renderWeek();
     else if (view === "year") renderYear();
     else renderMonth();
-    Array.prototype.forEach.call($("seg").children, function (b) {
-      b.classList.toggle("on", b.dataset.view === view);
+    var btns = $("seg").querySelectorAll("button");
+    Array.prototype.forEach.call(btns, function (b, i) {
+      var on = b.dataset.view === view;
+      b.classList.toggle("on", on);
+      if (on) $("pill").style.transform = "translateX(" + (i * 100) + "%)";
     });
     $("todayBtn").classList.toggle("show", !inCurrentPeriod());
   }
@@ -457,6 +482,21 @@
     localStorage.setItem("blank.view", v);
     main.scrollTop = 0;
     render();
+  }
+
+  // Zoom the newly shown month out of the little month that was tapped in the year view
+  function zoomFrom(r) {
+    if (!main.animate) return;
+    var m = main.getBoundingClientRect();
+    var pad = 12;
+    var sc = r.width / (m.width - pad * 2);
+    var dx = r.left - m.left - pad * sc;
+    var dy = r.top - m.top;
+    main.style.transformOrigin = "0 0";
+    main.animate([
+      { transform: "translate(" + dx + "px," + dy + "px) scale(" + sc + ")", opacity: 0.15 },
+      { transform: "none", opacity: 1 }
+    ], { duration: 420, easing: "cubic-bezier(0.25, 0.8, 0.25, 1)" });
   }
 
   function step(dir) {
@@ -532,6 +572,8 @@
   document.addEventListener("visibilitychange", function () { if (!document.hidden) render(); });
 
   render();
+  // Turn on the sliding animation only after the first draw, so it doesn't slide on launch
+  requestAnimationFrame(function () { $("seg").classList.add("ready"); });
 })();
 </script>
 <script>
