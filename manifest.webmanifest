@@ -1,6 +1,6 @@
 {
-  "name": "blank",
-  "short_name": "blank",
+  "name": "Tracker",
+  "short_name": "Tracker",
   "start_url": "./",
   "scope": "./",
   "display": "standalone",
