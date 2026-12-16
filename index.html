@@ -763,12 +763,6 @@
   // ---- Color: 0 red -> 5 orange -> 10 bright green ----
   // A day you can't remember: shown as a plain grey dot, left out of the average
   var BLANK = -1, BLANK_COLOR = "#6b6b6b";
-  // Goon Tracker keeps the original bright colors
-  function brightColor(score) {
-    var hue = score <= 5 ? (score / 5) * 32 : 32 + ((score - 5) / 5) * 96;
-    var light = score >= 9 ? 50 : 52;
-    return "hsl(" + hue.toFixed(0) + ", 92%, " + light + "%)";
-  }
   // Day Tracker: muted colors. Dark red at the bottom, a softer red, orange in the middle,
   // a lighter green around 7-8 and a dark mint green at 10. Scores in between blend.
   var DAY_STOPS = [
@@ -800,7 +794,9 @@
 
   // Goon tracker colors: green = clean day, orange = gooned without porn, red = watched porn.
   // Porn always wins: any day with porn is red, whether or not you gooned.
-  var GOON_COLORS = { clean: brightColor(10), gooned: brightColor(5), porn: brightColor(0) };
+  // Same green, orange and red as the Day Tracker (its 10, 5 and 0)
+  var GOON_SCORE = { clean: 10, gooned: 5, porn: 0 };
+  var GOON_COLORS = { clean: color(10), gooned: color(5), porn: color(0) };
   function goonKind(g) { return g.porn ? "porn" : g.gooned ? "gooned" : "clean"; }
   var GOON_LABEL = { clean: "Clean", porn: "Porn", gooned: "Gooned" };
 
@@ -1657,7 +1653,9 @@
     Array.prototype.forEach.call(box.children, function (b) {
       var on = val != null && (b.dataset.v === "1") === val;
       b.classList.toggle("sel", on);
-      b.style.background = on ? (val ? GOON_COLORS[yesBad] : GOON_COLORS.clean) : "";
+      var kind = val ? yesBad : "clean";
+      b.style.background = on ? GOON_COLORS[kind] : "";
+      b.style.color = on ? inkFor(GOON_SCORE[kind]) : "";
     });
   }
   function paintGoon() {
