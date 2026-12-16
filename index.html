@@ -54,6 +54,25 @@
 
   /* Header */
   header { padding: 14px 16px 10px; }
+  .topbar {
+    display: flex;
+    justify-content: flex-end;
+    height: 34px;
+    margin: -6px -6px 0 0;
+  }
+  .refresh {
+    width: 34px;
+    height: 34px;
+    border-radius: 17px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    color: var(--dim);
+  }
+  .refresh:active { background: var(--panel); }
+  .refresh svg { width: 20px; height: 20px; }
+  .refresh.spin svg { animation: spin 0.7s linear infinite; }
+  @keyframes spin { to { transform: rotate(360deg); } }
   .nav {
     display: flex;
     align-items: center;
@@ -251,6 +270,11 @@
 </head>
 <body>
 <header>
+  <div class="topbar">
+    <button class="refresh" id="refresh" aria-label="Refresh">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 12a8 8 0 1 1-2.34-5.66"/><path d="M20 4v5h-5"/></svg>
+    </button>
+  </div>
   <div class="nav">
     <button class="arrow" id="prev" aria-label="Previous">&#8249;</button>
     <h1 id="title"></h1>
@@ -301,6 +325,13 @@
   // ---- State ----
   var view = localStorage.getItem("blank.view") || "month";
   var cursor = today(); // any date inside the period being shown
+
+  // The address keeps the page you're on (e.g. #month/2026-12-01), so a refresh lands you back there.
+  var h = location.hash.match(/^#(week|month|year)\/(\d{4})-(\d{2})-(\d{2})$/);
+  if (h) {
+    view = h[1];
+    cursor = new Date(+h[2], +h[3] - 1, +h[4]);
+  }
 
   var $ = function (id) { return document.getElementById(id); };
   var main = $("main");
@@ -410,6 +441,7 @@
   }
 
   function render() {
+    history.replaceState(null, "", "#" + view + "/" + key(cursor));
     main.innerHTML = "";
     if (view === "week") renderWeek();
     else if (view === "year") renderYear();
@@ -466,6 +498,16 @@
   $("clear").onclick = function () { delete ratings[key(editing)]; save(); closeSheet(); render(); };
 
   // ---- Controls ----
+  $("refresh").onclick = function () {
+    this.classList.add("spin");
+    var reload = function () { location.reload(); };
+    setTimeout(reload, 1500); // never hang waiting
+    if (navigator.serviceWorker && navigator.serviceWorker.getRegistration) {
+      navigator.serviceWorker.getRegistration()
+        .then(function (r) { return r && r.update(); })
+        .then(reload, reload);
+    } else reload();
+  };
   $("prev").onclick = function () { step(-1); };
   $("next").onclick = function () { step(1); };
   $("todayBtn").onclick = function () { cursor = today(); render(); };
