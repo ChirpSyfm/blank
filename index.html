@@ -478,8 +478,8 @@
 </header>
 <main id="main"></main>
 <div id="home">
-  <button class="tile" data-open="day"><span class="tt">My Day<span class="ts">How my day went</span></span><span class="chev">&#8250;</span></button>
-  <button class="tile" data-open="goon"><span class="tt">Goon Tracker<span class="ts">Gooned, didn't goon, porn</span></span><span class="chev">&#8250;</span></button>
+  <button class="tile" data-open="day"><span class="tt">Day Tracker</span><span class="chev">&#8250;</span></button>
+  <button class="tile" data-open="goon"><span class="tt">Goon Tracker</span><span class="chev">&#8250;</span></button>
 </div>
 
 <div class="scrim" id="scrim"></div>
@@ -599,7 +599,7 @@
   var tracker = "day";
   var view = "month";
   var cursor = today(); // any date inside the period being shown
-  var TRACKER_NAME = { day: "My Day", goon: "Goon Tracker" };
+  var TRACKER_NAME = { day: "Day Tracker", goon: "Goon Tracker" };
 
   // The address keeps the page you're on (e.g. #goon/month/2026-12-01), so a refresh lands you back there.
   var h = location.hash.match(/^#(?:(day|goon)\/)?(week|month|year)\/(\d{4})-(\d{2})-(\d{2})$/);
