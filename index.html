@@ -919,7 +919,7 @@
     return list;
   }
 
-  // Dates switched off: the whole year as one block of circles, no month names. Tap a circle to open its month.
+  // Dates switched off: the whole year as one block of circles, no month names.
   function clumpYear(y) {
     var t = today(), g = el("div", "clump");
     for (var d = new Date(y, 0, 1); d.getFullYear() === y; d = addDays(d, 1)) {
@@ -931,12 +931,8 @@
       c.dataset.m = d.getMonth();
       g.appendChild(c);
     }
-    g.onclick = function (e) {
-      var m = e.target.dataset && e.target.dataset.m;
-      if (m == null) return;
-      cursor = new Date(y, +m, 1);
-      setView("month");
-    };
+    // Tapping the block turns Dates back on, so the months show and you can pick one
+    g.onclick = function () { if (!showDates) $("datesToggle").click(); };
     return g;
   }
 
