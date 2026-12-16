@@ -2013,29 +2013,35 @@
   };
 
   // ---- Hidden way into the Goon Tracker (it has no tab on Home) ----
-  // Double tap the bottom-left corner, then double tap the bottom-right corner.
-  // Each corner is the bottom quarter of the screen and half its width.
-  var secret = { zone: null, at: 0, leftDone: 0 };
+  // Double tap the bottom-left corner, double tap the bottom-right corner, then single tap bottom-left.
+  // Each corner is the bottom quarter of the screen and half its width; each step within 3 seconds.
+  var secret = { zone: null, at: 0, step: 0, stepAt: 0 };
   $("homeView").addEventListener("pointerup", function (e) {
     if (screen !== "home") return;
-    var W = window.innerWidth, H = window.innerHeight;
-    if (e.clientY < H * 0.75) { secret.zone = null; secret.leftDone = 0; return; }
-    var zone = e.clientX < W / 2 ? "L" : "R", now = Date.now();
+    var W = window.innerWidth, H = window.innerHeight, now = Date.now();
+    if (e.clientY < H * 0.75) { secret.zone = null; secret.step = 0; return; }
+    var zone = e.clientX < W / 2 ? "L" : "R";
+    if (secret.step && now - secret.stepAt > 3000) secret.step = 0;
+    // last step: one tap on the left after the two double taps
+    if (secret.step === 2 && zone === "L") {
+      secret.step = 0;
+      secret.zone = null;
+      openTracker("goon"); // the maneuver is the password: no Face ID
+      return;
+    }
     var dbl = secret.zone === zone && now - secret.at < 400;
     secret.zone = dbl ? null : zone; // a third tap starts a new pair
     secret.at = now;
     if (!dbl) return;
-    if (zone === "L") { secret.leftDone = now; return; }
-    if (secret.leftDone && now - secret.leftDone < 3000) {
-      secret.leftDone = 0;
-      if (isLocked("goon")) unlockThen("goon", function () { openTracker("goon"); });
-      else openTracker("goon");
-    } else secret.leftDone = 0;
+    if (zone === "L") { secret.step = 1; secret.stepAt = now; }
+    else if (secret.step === 1) { secret.step = 2; secret.stepAt = now; }
+    else secret.step = 0;
   });
 
   // ---- Private trackers: hold a tab on Home to make it private (Face ID or a password) ----
   var locks = {};
   try { locks = JSON.parse(localStorage.getItem("blank.locks")) || {}; } catch (e) {}
+  if (locks.goon) { delete locks.goon; localStorage.setItem("blank.locks", JSON.stringify(locks)); } // the secret maneuver is its password
   function saveLocks() { localStorage.setItem("blank.locks", JSON.stringify(locks)); showLocks(); }
   var EYE_OPEN = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></svg>';
   var EYE_SHUT = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 10c2.5 3 5.5 4.5 9 4.5s6.5-1.5 9-4.5"/><path d="M5.5 13.5L4 16"/><path d="M9.5 15L9 18"/><path d="M14.5 15l.5 3"/><path d="M18.5 13.5L20 16"/></svg>';
@@ -2055,7 +2061,7 @@
     sessionStorage.setItem("blank.unlocked", JSON.stringify(u));
     showLocks();
   }
-  function isLocked(which) { return !!locks[which] && !unlockedSet()[which]; }
+  function isLocked(which) { return which !== "goon" && !!locks[which] && !unlockedSet()[which]; }
   function relock(which) { if (locks[which]) setUnlocked(which, false); }
   // Lock again after the app has been in the background for a minute
   document.addEventListener("visibilitychange", function () {
@@ -2064,7 +2070,7 @@
     if (at && Date.now() - at > 60000) {
       sessionStorage.removeItem("blank.unlocked");
       showLocks();
-      if (screen !== "home" && locks[screen]) { closeSheet(); closeGoon(); closeBible(); screen = "home"; render(); }
+      if (screen !== "home" && isLocked(screen)) { closeSheet(); closeGoon(); closeBible(); screen = "home"; render(); }
     }
   });
 
