@@ -70,7 +70,7 @@
     display: flex;
     align-items: center;
     justify-content: flex-end;
-    gap: 4px;
+    gap: 10px;
     height: 40px;
     margin: -6px -6px 0 -6px;
   }
@@ -93,7 +93,7 @@
     width: 34px;
     height: 34px;
     border-radius: 17px;
-    border: 2px solid #e8e8e8;
+    border: 2px solid var(--accent);
     display: flex;
     align-items: center;
     justify-content: center;
@@ -139,13 +139,14 @@
     width: 34px;
     height: 34px;
     border-radius: 17px;
+    border: 2px solid var(--accent);
     display: flex;
     align-items: center;
     justify-content: center;
     color: #fff;
   }
   .refresh:active { background: var(--panel); }
-  .refresh svg { width: 20px; height: 20px; }
+  .refresh svg { width: 18px; height: 18px; }
   .refresh.spin svg { animation: spin 0.7s linear infinite; }
   @keyframes spin { to { transform: rotate(360deg); } }
   /* Dates on/off switch, at the right of the month/year title */
@@ -299,6 +300,7 @@
     color: #1b1b1b;
   }
   .avg.locked .ring { background: #444; color: #bdbdbd; }
+  .avg.locked .ring.lock { background: var(--accent); color: #fff; }
   .avg.locked .ring svg { width: 26px; height: 26px; }
   .avg .txt { flex: 1; min-width: 0; }
   .avg .face {
@@ -859,13 +861,13 @@
     card.appendChild(face);
     if (!from) {
       card.classList.add("locked");
-      ring.innerHTML = LOCK_SVG;
+      ring.innerHTML = LOCK_SVG; ring.classList.add("lock");
       txt.appendChild(el("div", "big", "Locked"));
       txt.appendChild(el("div", "small", "This is before you started tracking"));
       face.textContent = "?";
     } else if (rated < days) {
       card.classList.add("locked");
-      ring.innerHTML = LOCK_SVG;
+      ring.innerHTML = LOCK_SVG; ring.classList.add("lock");
       txt.appendChild(el("div", "big", "Locked"));
       txt.appendChild(el("div", "small", startedHere
         ? "Rate every day from " + shortDate(from) + " to " + shortDate(end) + " to unlock"
