@@ -1314,6 +1314,13 @@
     document.body.classList.toggle("nodates", !showDates);
     $("datesSwitch").classList.toggle("on", showDates);
   }
+  // The element that carries today's grey ring on a page
+  function ringEl(page) {
+    var n = page.querySelector(".day.today .num");
+    if (n && n.getBoundingClientRect().width) return n;
+    return page.querySelector(".day.today .dot, [data-k].today");
+  }
+
   // For the year view there are too many circles for the phone to move one by one smoothly,
   // so for half a second they're drawn on a single canvas laid over the calendar instead.
   function canvasFlip(page, dots, before) {
@@ -1323,7 +1330,8 @@
       if (!a || !b.width) return;
       var cs = getComputedStyle(e), bg = cs.backgroundColor;
       var filled = bg && bg !== "transparent" && !/rgba\(\s*0,\s*0,\s*0,\s*0\s*\)/.test(bg);
-      items.push({ a: a, b: b, fill: filled ? bg : null, stroke: cs.borderTopColor, sw: parseFloat(cs.borderTopWidth) || 0 });
+      items.push({ a: a, b: b, fill: filled ? bg : null, stroke: cs.borderTopColor, sw: parseFloat(cs.borderTopWidth) || 0,
+        today: e.classList.contains("today") });
     });
     var dpr = window.devicePixelRatio || 1;
     var cv = document.createElement("canvas");
@@ -1359,6 +1367,13 @@
           ctx.strokeStyle = it.stroke;
           ctx.stroke();
         }
+        if (it.today) { // today's grey ring travels with its circle
+          ctx.beginPath();
+          ctx.arc(x, y, r + 0.75, 0, 6.2832);
+          ctx.lineWidth = 1.5;
+          ctx.strokeStyle = "#8a8a8a";
+          ctx.stroke();
+        }
       }
       if (t < 1) requestAnimationFrame(frame);
       else { cv.remove(); page.classList.remove("flipping"); }
@@ -1379,6 +1394,7 @@
       before[e.dataset.k] = e.getBoundingClientRect();
     });
     var oldAvg = page.querySelector(".avg"), avgBefore = oldAvg && oldAvg.getBoundingClientRect();
+    var oldRing = ringEl(page), ringBefore = oldRing && oldRing.getBoundingClientRect();
     applyDates();
     render();
     page = pager.children[1];
@@ -1394,8 +1410,20 @@
     }
     var ease = { duration: 480, easing: "cubic-bezier(0.3, 0.8, 0.25, 1)" };
     var dots = page.querySelectorAll("[data-k]");
+    // today's ring: in the month it sits on the number (dates on) or on the circle (dates off);
+    // either way it travels from where it was to where it goes
+    var newRing = ringEl(page);
+    if (dots.length <= 100 && newRing && ringBefore) {
+      var rb = newRing.getBoundingClientRect();
+      newRing.style.transformOrigin = "0 0";
+      newRing.animate([
+        { transform: "translate(" + (ringBefore.left - rb.left) + "px," + (ringBefore.top - rb.top) + "px) scale(" + (ringBefore.width / rb.width) + "," + (ringBefore.height / rb.height) + ")" },
+        { transform: "none" }
+      ], ease);
+    }
     if (dots.length > 100) canvasFlip(page, dots, before); // the year: hundreds of circles
     else Array.prototype.forEach.call(dots, function (e) {
+      if (e === newRing) return;
       var a = before[e.dataset.k], b = e.getBoundingClientRect();
       if (!a || !b.width || !b.height) return;
       e.style.transformOrigin = "0 0";
@@ -1405,6 +1433,7 @@
       ], ease);
     });
     Array.prototype.forEach.call(page.querySelectorAll(".num, .dow, .mini h3"), function (e) {
+      if (e === newRing) return;
       e.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 260, delay: 200, fill: "backwards" });
     });
   };
