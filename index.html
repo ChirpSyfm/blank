@@ -772,13 +772,13 @@
   // Day Tracker: muted colors. Dark red at the bottom, a softer red, orange in the middle,
   // a lighter green around 7-8 and a dark mint green at 10. Scores in between blend.
   var DAY_STOPS = [
-    [0, [134, 56, 58]],   // dark red
-    [1, [143, 62, 61]],
-    [3, [180, 86, 72]],   // red, not as dark
-    [5, [201, 138, 78]],  // orange
-    [7, [156, 192, 136]], // lighter green
-    [8, [134, 193, 154]],
-    [10, [60, 139, 112]]  // dark mint green
+    [0, [150, 36, 42]],   // dark red
+    [1, [160, 42, 44]],
+    [3, [206, 70, 50]],   // red, not as dark
+    [5, [228, 138, 46]],  // orange
+    [7, [128, 202, 98]],  // lighter green
+    [8, [96, 196, 128]],
+    [10, [26, 146, 106]]  // dark mint green
   ];
   function dayRGB(score) {
     score = Math.max(0, Math.min(10, score));
