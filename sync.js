@@ -1,7 +1,8 @@
 // Saves every day to the signed-in account (Firebase), so nothing is lost when the
 // app is deleted, the phone is replaced, or iOS clears the app's storage.
 // Days are stored at users/{account id}/days/{YYYY-MM-DD} = { score, note, updatedAt },
-// and the goon tracker at users/{account id}/goon/{YYYY-MM-DD} = { gooned, porn, updatedAt }.
+// the goon tracker at users/{account id}/goon/{YYYY-MM-DD} = { gooned, porn, updatedAt },
+// and the Bible tracker at users/{account id}/bible/{YYYY-MM-DD} = { prayers, read, updatedAt }.
 import { firebaseConfig } from "./firebase-config.js";
 
 const App = window.TrackerApp;
@@ -59,12 +60,21 @@ async function start() {
   const removeGoon = (k) =>
     F.deleteDoc(goonRef(k)).catch((err) => { console.error(err); App.setSync("error"); });
 
+  const bibleRef = (k) => F.doc(db, "users", uid, "bible", k);
+  const putBible = (k, prayers, read) =>
+    F.setDoc(bibleRef(k), { prayers: prayers || 0, read: read || "", updatedAt: F.serverTimestamp() })
+      .catch((err) => { console.error(err); App.setSync("error"); });
+  const removeBible = (k) =>
+    F.deleteDoc(bibleRef(k)).catch((err) => { console.error(err); App.setSync("error"); });
+
   window.TrackerSync = {
     ready: () => !!uid,
     put,
     remove,
     putGoon,
     removeGoon,
+    putBible,
+    removeBible,
     signIn: (email, pw) => A.signInWithEmailAndPassword(auth, email, pw),
     signUp: (email, pw) => A.createUserWithEmailAndPassword(auth, email, pw),
     reset: (email) => A.sendPasswordResetEmail(auth, email),
@@ -97,6 +107,10 @@ async function start() {
       const v = pending.goon[k];
       if (v == null) removeGoon(k); else putGoon(k, v.gooned, v.porn);
     });
+    Object.keys(pending.bible || {}).forEach((k) => {
+      const v = pending.bible[k];
+      if (v == null) removeBible(k); else putBible(k, v.prayers, v.read);
+    });
 
     // Days saved on this phone before it had an account get added once, without overwriting the account
     const guest = App.takeGuest();
@@ -117,6 +131,21 @@ async function start() {
         report("goon", status(snap.metadata));
       },
       (err) => { console.error(err); report("goon", "error"); }
+    ));
+
+    unsubs.push(F.onSnapshot(
+      F.collection(db, "users", uid, "bible"),
+      { includeMetadataChanges: true },
+      (snap) => {
+        const b = {};
+        snap.forEach((d) => {
+          const v = d.data();
+          b[d.id] = { prayers: typeof v.prayers === "number" ? v.prayers : 0, read: v.read || "" };
+        });
+        App.replaceBible(b);
+        report("bible", status(snap.metadata));
+      },
+      (err) => { console.error(err); report("bible", "error"); }
     ));
 
     unsubs.push(F.onSnapshot(

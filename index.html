@@ -175,6 +175,55 @@
     color: var(--dim);
   }
   .yn button.sel { color: #1b1b1b; border-color: transparent; }
+  /* Bible tracker sheet */
+  .counter { display: flex; align-items: center; justify-content: center; gap: 14px; }
+  .counter button {
+    width: 52px;
+    height: 52px;
+    border-radius: 26px;
+    border: 2px solid var(--accent);
+    color: #fff;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+  }
+  .counter button:active { background: var(--panel); }
+  .counter button svg { width: 22px; height: 22px; }
+  .counter input {
+    width: 90px;
+    font: inherit;
+    font-size: 32px;
+    font-weight: 700;
+    text-align: center;
+    color: var(--text);
+    background: var(--bg);
+    border: 1.5px solid #4a4a4a;
+    border-radius: 14px;
+    padding: 8px 0;
+    outline: none;
+    -webkit-user-select: text;
+    user-select: text;
+  }
+  .counter input:focus { border-color: var(--accent); }
+  .bread {
+    display: block;
+    width: 100%;
+    font: inherit;
+    font-size: 16px;
+    line-height: 1.4;
+    color: var(--text);
+    background: var(--bg);
+    border: 1.5px solid #4a4a4a;
+    border-radius: 12px;
+    padding: 12px;
+    min-height: 110px;
+    max-height: 40vh;
+    resize: none;
+    outline: none;
+    -webkit-user-select: text;
+    user-select: text;
+  }
+  .bread:focus { border-color: var(--accent); }
   .gkey { display: flex; justify-content: center; gap: 14px; font-size: 12px; color: var(--dim); padding: 2px 0 6px; }
   .gkey span { display: inline-flex; align-items: center; gap: 5px; }
   .gkey i { width: 10px; height: 10px; border-radius: 50%; display: inline-block; }
@@ -620,6 +669,7 @@
 <div id="home">
   <button class="tile" data-open="day"><span class="tt">Day Tracker</span><span class="eye" role="button" aria-label="Show or hide"></span><span class="chev">&#8250;</span></button>
   <button class="tile" data-open="goon"><span class="tt">Goon Tracker</span><span class="eye" role="button" aria-label="Show or hide"></span><span class="chev">&#8250;</span></button>
+  <button class="tile" data-open="bible"><span class="tt">Bible Tracker</span><span class="eye" role="button" aria-label="Show or hide"></span><span class="chev">&#8250;</span></button>
 </div>
 </div>
 
@@ -684,6 +734,25 @@
   <button class="clear" id="goonClear">Clear this day</button>
 </div>
 
+<div class="scrim" id="bibleScrim"></div>
+<div class="sheet" id="bibleSheet">
+  <h2 id="bibleTitle"></h2>
+  <div class="q">
+    <div class="ql">How many times did you pray?</div>
+    <div class="counter">
+      <button type="button" id="prayDown" aria-label="One less"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M6 9l6 6 6-6"/></svg></button>
+      <input id="prayCount" type="number" inputmode="numeric" pattern="[0-9]*" min="0" value="0">
+      <button type="button" id="prayUp" aria-label="One more"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M6 15l6-6 6 6"/></svg></button>
+    </div>
+  </div>
+  <div class="q">
+    <div class="ql">What did you read in your Bible today?</div>
+    <textarea class="bread" id="bibleRead" placeholder="What you read, and what stood out to you…"></textarea>
+  </div>
+  <button class="save" id="bibleSave">Save</button>
+  <button class="clear" id="bibleClear">Clear this day</button>
+</div>
+
 <div class="scrim" id="lockScrim"></div>
 <div class="sheet" id="lockSheet">
   <h2 id="lockTitle"></h2>
@@ -716,7 +785,7 @@
 (function () {
   var MONTHS = ["January","February","March","April","May","June","July","August","September","October","November","December"];
   var DOW = ["Sun","Mon","Tue","Wed","Thu","Fri","Sat"];
-  var KEY = "blank.days", NOTES_KEY = "blank.notes", MIGRATED_KEY = "blank.migrated", GOON_KEY = "blank.goon";
+  var KEY = "blank.days", NOTES_KEY = "blank.notes", MIGRATED_KEY = "blank.migrated", GOON_KEY = "blank.goon", BIBLE_KEY = "blank.bible";
 
   // ---- Storage. The account (see sync.js) is the real copy; this device keeps a mirror so the app opens instantly. ----
   var ratings = {};
@@ -726,16 +795,28 @@
   // Goon tracker: { "YYYY-MM-DD": { gooned: true/false, porn: true/false } }
   var goon = {};
   try { goon = JSON.parse(localStorage.getItem(GOON_KEY)) || {}; } catch (e) {}
+  // Bible tracker: { "YYYY-MM-DD": { prayers: number, read: "what you read" } }
+  var bible = {};
+  try { bible = JSON.parse(localStorage.getItem(BIBLE_KEY)) || {}; } catch (e) {}
   function save() {
     try {
       localStorage.setItem(KEY, JSON.stringify(ratings));
       localStorage.setItem(NOTES_KEY, JSON.stringify(notes));
       localStorage.setItem(GOON_KEY, JSON.stringify(goon));
+      localStorage.setItem(BIBLE_KEY, JSON.stringify(bible));
     } catch (e) {}
   }
 
   // Changes made before the account has loaded wait here, then go up.
-  var pending = { days: {}, goon: {} };
+  var pending = { days: {}, goon: {}, bible: {} };
+  function pushBible(k) {
+    var b = bible[k];
+    if (window.TrackerSync && TrackerSync.ready() && TrackerSync.putBible) {
+      if (!b) TrackerSync.removeBible(k); else TrackerSync.putBible(k, b.prayers, b.read);
+    } else {
+      pending.bible[k] = b ? { prayers: b.prayers, read: b.read } : null;
+    }
+  }
   function pushDay(k) {
     var gone = ratings[k] == null;
     if (window.TrackerSync && TrackerSync.ready()) {
@@ -805,10 +886,10 @@
   var tracker = "day";
   var view = "month";
   var cursor = today(); // any date inside the period being shown
-  var TRACKER_NAME = { day: "Day Tracker", goon: "Goon Tracker" };
+  var TRACKER_NAME = { day: "Day Tracker", goon: "Goon Tracker", bible: "Bible Tracker" };
 
   // The address keeps the page you're on (e.g. #goon/month/2026-12-01), so a refresh lands you back there.
-  var h = location.hash.match(/^#(?:(day|goon)\/)?(week|month|year)\/(\d{4})-(\d{2})-(\d{2})$/);
+  var h = location.hash.match(/^#(?:(day|goon|bible)\/)?(week|month|year)\/(\d{4})-(\d{2})-(\d{2})$/);
   if (h) {
     screen = tracker = h[1] || "day";
     view = h[2];
@@ -829,6 +910,8 @@
   function fillFor(d) {
     var k = key(d);
     if (tracker === "goon") return goon[k] ? GOON_COLORS[goonKind(goon[k])] : null;
+    // Bible: no prayers = red, 10 or more = full green, the same colors as the Day Tracker
+    if (tracker === "bible") return bible[k] ? color(Math.min(10, bible[k].prayers)) : null;
     if (ratings[k] == null) return null;
     return ratings[k] === BLANK ? BLANK_COLOR : color(ratings[k]);
   }
@@ -985,6 +1068,7 @@
       r.appendChild(el("span", "wn", MONTHS[d.getMonth()].slice(0, 3) + " " + d.getDate()));
       var sc;
       if (tracker === "goon") { var gg = goon[key(d)]; sc = gg ? GOON_LABEL[goonKind(gg)] : null; }
+      else if (tracker === "bible") { var bb = bible[key(d)]; sc = bb ? bb.prayers + (bb.prayers === 1 ? " prayer" : " prayers") : null; }
       else { sc = ratings[key(d)]; if (sc === BLANK) sc = null; }
       r.appendChild(el("span", "score", sc == null ? "" : sc));
       r.appendChild(dotFor(d));
@@ -1600,6 +1684,7 @@
 
   function openSheet(d) {
     if (tracker === "goon") return openGoon(d);
+    if (tracker === "bible") return openBible(d);
     editing = d;
     picked = null;
     var k = key(d);
@@ -1644,6 +1729,61 @@
     save();
     pushDay(k);
     closeSheet();
+    render();
+  };
+
+  // ---- Bible tracker sheet: how many times you prayed, and what you read ----
+  var bibleDay = null, bibleStart = "";
+  function prayVal() { var n = parseInt($("prayCount").value, 10); return isNaN(n) || n < 0 ? 0 : n; }
+  function setPray(n) { $("prayCount").value = Math.max(0, n); }
+  $("prayUp").onclick = function () { setPray(prayVal() + 1); };
+  $("prayDown").onclick = function () { setPray(prayVal() - 1); };
+  $("prayCount").addEventListener("focus", function () { this.select(); });
+  function growRead() {
+    var t = $("bibleRead");
+    t.style.height = "auto";
+    t.style.height = t.scrollHeight + 3 + "px";
+  }
+  $("bibleRead").addEventListener("input", growRead);
+  function openBible(d) {
+    bibleDay = d;
+    var b = bible[key(d)];
+    $("bibleTitle").textContent = DOW[d.getDay()] + ", " + MONTHS[d.getMonth()] + " " + d.getDate();
+    setPray(b ? b.prayers : 0);
+    $("bibleRead").value = bibleStart = b ? b.read : "";
+    $("bibleClear").style.display = b ? "block" : "none";
+    $("bibleScrim").classList.add("open");
+    $("bibleSheet").classList.add("open");
+    growRead();
+  }
+  function closeBible() {
+    $("bibleRead").blur();
+    $("prayCount").blur();
+    $("bibleScrim").classList.remove("open");
+    $("bibleSheet").classList.remove("open");
+  }
+  // Tapping outside closes, but never throws away something you've typed
+  $("bibleScrim").onclick = function () {
+    if ($("bibleRead").value !== bibleStart && $("bibleRead").value.trim()) {
+      if (!confirm("Close without saving what you wrote?")) return;
+    }
+    closeBible();
+  };
+  $("bibleSave").onclick = function () {
+    var k = key(bibleDay);
+    bible[k] = { prayers: prayVal(), read: $("bibleRead").value.trim() };
+    save();
+    pushBible(k);
+    closeBible();
+    render();
+  };
+  $("bibleClear").onclick = function () {
+    if (!confirm("Remove this day's prayers and reading?")) return;
+    var k = key(bibleDay);
+    delete bible[k];
+    save();
+    pushBible(k);
+    closeBible();
     render();
   };
 
@@ -1806,14 +1946,15 @@
     signedOut: function () {
       // Nothing is lost: everything is in the account. Clear this phone's copy so the next person sees nothing.
       account.email = null;
-      ratings = {}; notes = {}; goon = {}; pending = { days: {}, goon: {} };
+      ratings = {}; notes = {}; goon = {}; bible = {}; pending = { days: {}, goon: {}, bible: {} };
       try {
         localStorage.removeItem(KEY); localStorage.removeItem(NOTES_KEY);
-        localStorage.removeItem(MIGRATED_KEY); localStorage.removeItem(GOON_KEY);
+        localStorage.removeItem(MIGRATED_KEY); localStorage.removeItem(GOON_KEY); localStorage.removeItem(BIBLE_KEY);
         localStorage.removeItem("blank.locks"); // signing back in to your account is how a forgotten lock is removed
       } catch (e) {}
       closeSheet();
       closeGoon();
+      closeBible();
       safeRender();
       setAuthMode("signin");
       $("auth").classList.add("show");
@@ -1827,9 +1968,10 @@
       return { ratings: JSON.parse(JSON.stringify(ratings)), notes: JSON.parse(JSON.stringify(notes)) };
     },
     markMigrated: function (uid) { try { localStorage.setItem(MIGRATED_KEY, uid); } catch (e) {} },
-    takePending: function () { var p = pending; pending = { days: {}, goon: {} }; return p; },
+    takePending: function () { var p = pending; pending = { days: {}, goon: {}, bible: {} }; return p; },
     replaceAll: function (r, n) { ratings = r; notes = n; save(); safeRender(); },
     replaceGoon: function (g) { goon = g; save(); safeRender(); },
+    replaceBible: function (b) { bible = b; save(); safeRender(); },
     setSync: function (state) { account.sync = state; updateAccountSheet(); }
   };
 
@@ -1899,7 +2041,7 @@
     if (at && Date.now() - at > 60000) {
       sessionStorage.removeItem("blank.unlocked");
       showLocks();
-      if (screen !== "home" && locks[screen]) { closeSheet(); closeGoon(); screen = "home"; render(); }
+      if (screen !== "home" && locks[screen]) { closeSheet(); closeGoon(); closeBible(); screen = "home"; render(); }
     }
   });
 
