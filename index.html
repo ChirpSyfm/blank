@@ -813,7 +813,7 @@
       grid.appendChild(b);
     }
     block.appendChild(grid);
-    if (tracker === "day") block.appendChild(avgCard(y, m));
+    if (tracker === "day") block.appendChild(avgCard(new Date(y, m, 1), new Date(y, m + 1, 0), MONTHS[m], "Average day rating"));
     return block;
   }
 
@@ -826,34 +826,37 @@
     return first;
   }
 
-  // The month's average day rating. It stays locked until every day of the month is filled in,
-  // counting from the first day you ever rated (so the month you started in only needs the days since then).
-  function avgCard(y, m) {
-    var last = new Date(y, m + 1, 0).getDate(), from = 1, rated = 0, sum = 0, counted = 0;
-    var fr = firstRated(), startedHere = false;
+  function shortDate(d) { return MONTHS[d.getMonth()].slice(0, 3) + " " + d.getDate(); }
+
+  // Average day rating for a stretch of days (a month or a year). It stays locked until every day
+  // in it is filled in, counting from the first day you ever rated, so the stretch you started in
+  // only needs the days since then. Blank "?" days count as filled in but not towards the average.
+  function avgCard(start, end, name, label) {
+    var from = start, startedHere = false, rated = 0, sum = 0, counted = 0;
+    var fr = firstRated();
     if (fr) {
-      var fy = +fr.slice(0, 4), fm = +fr.slice(5, 7) - 1, fd = +fr.slice(8, 10);
-      if (fy > y || (fy === y && fm > m)) from = last + 1; // before you started tracking
-      else if (fy === y && fm === m) { from = fd; startedHere = fd > 1; }
+      var fd = new Date(+fr.slice(0, 4), +fr.slice(5, 7) - 1, +fr.slice(8, 10));
+      if (fd > end) from = null; // before you started tracking
+      else if (fd > start) { from = fd; startedHere = true; }
     }
-    var days = last - from + 1;
-    for (var dnum = from; dnum <= last; dnum++) {
-      var r = ratings[key(new Date(y, m, dnum))];
+    var days = 0;
+    if (from) for (var d = from; d <= end; d = addDays(d, 1)) {
+      days++;
+      var r = ratings[key(d)];
       if (r == null) continue;
-      rated++; // blank days count as filled in...
-      if (r !== BLANK) { sum += r; counted++; } // ...but not towards the average
+      rated++;
+      if (r !== BLANK) { sum += r; counted++; }
     }
     var blanks = rated - counted;
     var card = el("div", "avg");
     var ring = el("div", "ring");
     var txt = el("div", "txt");
     var face = el("div", "face");
-    txt.appendChild(el("div", "label", "Average day rating"));
+    txt.appendChild(el("div", "label", label));
     card.appendChild(ring);
     card.appendChild(txt);
     card.appendChild(face);
-    var mon = MONTHS[m].slice(0, 3);
-    if (days <= 0) {
+    if (!from) {
       card.classList.add("locked");
       ring.innerHTML = LOCK_SVG;
       txt.appendChild(el("div", "big", "Locked"));
@@ -864,15 +867,15 @@
       ring.innerHTML = LOCK_SVG;
       txt.appendChild(el("div", "big", "Locked"));
       txt.appendChild(el("div", "small", startedHere
-        ? "Rate every day from " + mon + " " + from + " to " + mon + " " + last + " to unlock"
-        : "Rate every day of " + MONTHS[m] + " to unlock"));
+        ? "Rate every day from " + shortDate(from) + " to " + shortDate(end) + " to unlock"
+        : "Rate every day of " + name + " to unlock"));
       txt.appendChild(el("div", "small", rated + " of " + days + " days done"));
       face.textContent = "?";
     } else if (!counted) {
       card.classList.add("locked");
       ring.textContent = "–";
       txt.appendChild(el("div", "big", "No ratings"));
-      txt.appendChild(el("div", "small", "Every day this month is blank"));
+      txt.appendChild(el("div", "small", "Every day is blank"));
       face.textContent = "";
     } else {
       var avg = sum / counted;
@@ -880,7 +883,7 @@
       ring.textContent = avg.toFixed(1);
       txt.appendChild(el("div", "big", avg.toFixed(1) + " out of 10"));
       txt.appendChild(el("div", "small",
-        (startedHere ? "All " + days + " days since " + mon + " " + from : "All " + days + " days filled in") +
+        (startedHere ? "All " + days + " days since " + shortDate(from) : "All " + days + " days filled in") +
         (blanks ? " · " + blanks + " blank" : "")));
       // 8+ :D   6-7 :)   4-5 :|   below 4 :(
       face.textContent = avg >= 8 ? ":D" : avg >= 6 ? ":)" : avg >= 4 ? ":|" : ":(";
@@ -936,7 +939,11 @@
     block.dataset.year = y;
     if (y === t.getFullYear()) block.classList.add("current");
     block.appendChild(el("h2", "yhead", y));
-    if (!showDates) { block.appendChild(clumpYear(y)); return block; }
+    var yearAvg = function () {
+      if (tracker === "day") block.appendChild(avgCard(new Date(y, 0, 1), new Date(y, 11, 31), String(y), "Average for " + y));
+      return block;
+    };
+    if (!showDates) { block.appendChild(clumpYear(y)); return yearAvg(); }
     var wrap = el("div", "year");
     for (var m = 0; m < 12; m++) {
       var card = el("button", "mini");
@@ -966,7 +973,7 @@
       wrap.appendChild(card);
     }
     block.appendChild(wrap);
-    return block;
+    return yearAvg();
   }
 
   function blockFor(c) {
