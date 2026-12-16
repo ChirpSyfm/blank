@@ -1307,11 +1307,26 @@
     document.body.classList.toggle("nodates", !showDates);
     $("datesSwitch").classList.toggle("on", showDates);
   }
+  // Switching: the calendar zooms in and fades away, then the new look zooms back out and fades in
+  var datesBusy = false;
   $("datesToggle").onclick = function () {
+    if (datesBusy) return;
     showDates = !showDates;
     localStorage.setItem("blank.dates", showDates ? "on" : "off");
-    applyDates();
-    safeRender();
+    $("datesSwitch").classList.toggle("on", showDates); // the switch moves straight away
+    var swap = function () { applyDates(); render(); };
+    if (!main.animate || drag || animating) { swap(); return; }
+    datesBusy = true;
+    var big = "scale(1.06)";
+    var out = main.animate([{ opacity: 1, transform: "none" }, { opacity: 0, transform: big }],
+      { duration: 160, easing: "ease-in", fill: "forwards" });
+    out.onfinish = function () {
+      swap();
+      out.cancel();
+      var back = main.animate([{ opacity: 0, transform: big }, { opacity: 1, transform: "none" }],
+        { duration: 260, easing: "cubic-bezier(0.2, 0.8, 0.2, 1)" });
+      back.onfinish = back.oncancel = function () { datesBusy = false; };
+    };
   };
   applyDates();
 
