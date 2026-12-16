@@ -1,5 +1,5 @@
 // Caches the app so it opens instantly and works offline.
-const CACHE = "blank-v1";
+const CACHE = "blank-v2";
 const FILES = ["./", "index.html", "manifest.webmanifest", "icon-180.png", "icon-192.png", "icon-512.png"];
 
 self.addEventListener("install", (e) => {
