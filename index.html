@@ -435,6 +435,8 @@
     font-weight: 600;
     color: #1b1b1b;
   }
+  .scores button.blankpick { color: #e8e8e8; }
+  .note.isblank textarea { display: none; }
   .scores button.sel { box-shadow: 0 0 0 3px #333, 0 0 0 5.5px #fff; }
   .note { display: none; flex-direction: column; min-height: 0; margin-top: 20px; }
   .note.show { display: flex; }
@@ -655,6 +657,8 @@
   function addDays(d, n) { return new Date(d.getFullYear(), d.getMonth(), d.getDate() + n); }
 
   // ---- Color: 0 red -> 5 orange -> 10 bright green ----
+  // A day you can't remember: shown as a plain grey dot, left out of the average
+  var BLANK = -1, BLANK_COLOR = "#6b6b6b";
   function color(score) {
     var hue = score <= 5 ? (score / 5) * 32 : 32 + ((score - 5) / 5) * 96;
     var light = score >= 9 ? 50 : 52;
@@ -696,7 +700,8 @@
   function fillFor(d) {
     var k = key(d);
     if (tracker === "goon") return goon[k] ? GOON_COLORS[goonKind(goon[k])] : null;
-    return ratings[k] == null ? null : color(ratings[k]);
+    if (ratings[k] == null) return null;
+    return ratings[k] === BLANK ? BLANK_COLOR : color(ratings[k]);
   }
   function dotFor(d) {
     var f = fillFor(d);
@@ -764,13 +769,31 @@
 
   var LOCK_SVG = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg>';
 
-  // The month's average day rating. It stays locked until every day of the month is rated.
+  // The earliest day you've ever filled in ("YYYY-MM-DD"), or null
+  function firstRated() {
+    var first = null;
+    for (var k in ratings) if (ratings[k] != null && (first == null || k < first)) first = k;
+    return first;
+  }
+
+  // The month's average day rating. It stays locked until every day of the month is filled in,
+  // counting from the first day you ever rated (so the month you started in only needs the days since then).
   function avgCard(y, m) {
-    var days = new Date(y, m + 1, 0).getDate(), rated = 0, sum = 0;
-    for (var dnum = 1; dnum <= days; dnum++) {
-      var r = ratings[key(new Date(y, m, dnum))];
-      if (r != null) { rated++; sum += r; }
+    var last = new Date(y, m + 1, 0).getDate(), from = 1, rated = 0, sum = 0, counted = 0;
+    var fr = firstRated(), startedHere = false;
+    if (fr) {
+      var fy = +fr.slice(0, 4), fm = +fr.slice(5, 7) - 1, fd = +fr.slice(8, 10);
+      if (fy > y || (fy === y && fm > m)) from = last + 1; // before you started tracking
+      else if (fy === y && fm === m) { from = fd; startedHere = fd > 1; }
     }
+    var days = last - from + 1;
+    for (var dnum = from; dnum <= last; dnum++) {
+      var r = ratings[key(new Date(y, m, dnum))];
+      if (r == null) continue;
+      rated++; // blank days count as filled in...
+      if (r !== BLANK) { sum += r; counted++; } // ...but not towards the average
+    }
+    var blanks = rated - counted;
     var card = el("div", "avg");
     var ring = el("div", "ring");
     var txt = el("div", "txt");
@@ -779,19 +802,36 @@
     card.appendChild(ring);
     card.appendChild(txt);
     card.appendChild(face);
-    if (rated < days) {
+    var mon = MONTHS[m].slice(0, 3);
+    if (days <= 0) {
       card.classList.add("locked");
       ring.innerHTML = LOCK_SVG;
       txt.appendChild(el("div", "big", "Locked"));
-      txt.appendChild(el("div", "small", "Rate every day of " + MONTHS[m] + " to unlock"));
+      txt.appendChild(el("div", "small", "This is before you started tracking"));
+      face.textContent = "?";
+    } else if (rated < days) {
+      card.classList.add("locked");
+      ring.innerHTML = LOCK_SVG;
+      txt.appendChild(el("div", "big", "Locked"));
+      txt.appendChild(el("div", "small", startedHere
+        ? "Rate every day from " + mon + " " + from + " to " + mon + " " + last + " to unlock"
+        : "Rate every day of " + MONTHS[m] + " to unlock"));
       txt.appendChild(el("div", "small", rated + " of " + days + " days done"));
       face.textContent = "?";
+    } else if (!counted) {
+      card.classList.add("locked");
+      ring.textContent = "–";
+      txt.appendChild(el("div", "big", "No ratings"));
+      txt.appendChild(el("div", "small", "Every day this month is blank"));
+      face.textContent = "";
     } else {
-      var avg = sum / days;
+      var avg = sum / counted;
       ring.style.background = color(avg);
       ring.textContent = avg.toFixed(1);
       txt.appendChild(el("div", "big", avg.toFixed(1) + " out of 10"));
-      txt.appendChild(el("div", "small", "All " + days + " days rated"));
+      txt.appendChild(el("div", "small",
+        (startedHere ? "All " + days + " days since " + mon + " " + from : "All " + days + " days filled in") +
+        (blanks ? " · " + blanks + " blank" : "")));
       // 8+ :D   6-7 :)   4-5 :|   below 4 :(
       face.textContent = avg >= 8 ? ":D" : avg >= 6 ? ":)" : avg >= 4 ? ":|" : ":(";
     }
@@ -811,7 +851,7 @@
       r.appendChild(el("span", "wn", MONTHS[d.getMonth()].slice(0, 3) + " " + d.getDate()));
       var sc;
       if (tracker === "goon") { var gg = goon[key(d)]; sc = gg ? GOON_LABEL[goonKind(gg)] : null; }
-      else sc = ratings[key(d)];
+      else { sc = ratings[key(d)]; if (sc === BLANK) sc = null; }
       r.appendChild(el("span", "score", sc == null ? "" : sc));
       r.appendChild(dotFor(d));
       r.onclick = openSheet.bind(null, d);
@@ -1230,22 +1270,39 @@
     b.onclick = (function (val) { return function () { pick(val); }; })(s);
     scoresBox.appendChild(b);
   }
+  // "?" for a day you can't remember
+  var qb = el("button", "blankpick", "?");
+  qb.style.background = BLANK_COLOR;
+  qb.onclick = function () { pick(BLANK); };
+  scoresBox.appendChild(qb);
+  function btnValue(i) { return i === 11 ? BLANK : i; }
 
   function pick(val) {
     var first = picked == null;
     picked = val;
     Array.prototype.forEach.call(scoresBox.children, function (b, i) {
-      b.classList.toggle("sel", i === val);
+      b.classList.toggle("sel", btnValue(i) === val);
     });
-    $("noteLabel").textContent = "What made it a " + val + "?";
-    $("note").classList.add("show");
-    if (first && !text.value) text.focus();
+    if (val === BLANK) {
+      // nothing to write about a day you don't remember
+      text.blur();
+      $("note").classList.add("show", "isblank");
+      $("noteLabel").textContent = "Can't remember this day";
+    } else {
+      $("note").classList.remove("isblank");
+      $("noteLabel").textContent = "What made it a " + val + "?";
+      $("note").classList.add("show");
+      if (first && !text.value) text.focus();
+    }
+    updateSave();
   }
 
   function hasText() { return text.value.trim().length > 0; }
   function updateSave() {
-    $("save").disabled = !hasText();
-    $("hint").textContent = hasText() ? "" : "Write something to save";
+    var ok = picked === BLANK || hasText();
+    $("save").disabled = !ok;
+    $("hint").textContent = picked === BLANK ? "This day will be a grey dot and won't count towards your average"
+      : ok ? "" : "Write something to save";
     // grow the box with what you type (it scrolls once it gets tall)
     text.style.height = "auto";
     text.style.height = text.scrollHeight + 3 + "px";
@@ -1259,7 +1316,7 @@
     var k = key(d);
     $("sheetTitle").textContent = DOW[d.getDay()] + ", " + MONTHS[d.getMonth()] + " " + d.getDate();
     text.value = startText = notes[k] || "";
-    $("note").classList.remove("show");
+    $("note").classList.remove("show", "isblank");
     Array.prototype.forEach.call(scoresBox.children, function (b) { b.classList.remove("sel"); });
     if (ratings[k] != null) pick(ratings[k]);
     $("clear").style.display = ratings[k] == null ? "none" : "block";
@@ -1274,10 +1331,10 @@
   }
 
   $("save").onclick = function () {
-    if (!hasText() || picked == null) return;
+    if (picked == null || (picked !== BLANK && !hasText())) return;
     var k = key(editing);
     ratings[k] = picked;
-    notes[k] = text.value.trim();
+    notes[k] = picked === BLANK ? "" : text.value.trim();
     save();
     pushDay(k);
     closeSheet();
