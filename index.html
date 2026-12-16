@@ -134,6 +134,8 @@
   .tile.private .eye { display: flex; }
   .tile .eye svg { width: 20px; height: 20px; }
   .tile { -webkit-touch-callout: none; }
+  .tile[hidden] { display: none; }
+  #homeView { touch-action: manipulation; }
   /* Privacy sheet */
   .lockbody { display: flex; flex-direction: column; gap: 10px; margin-top: 6px; }
   .lockbody .opt {
@@ -668,7 +670,7 @@
 </header>
 <div id="home">
   <button class="tile" data-open="day"><span class="tt">Day Tracker</span><span class="eye" role="button" aria-label="Show or hide"></span><span class="chev">&#8250;</span></button>
-  <button class="tile" data-open="goon"><span class="tt">Goon Tracker</span><span class="eye" role="button" aria-label="Show or hide"></span><span class="chev">&#8250;</span></button>
+  <button class="tile" data-open="goon" hidden><span class="tt">Goon Tracker</span><span class="eye" role="button" aria-label="Show or hide"></span><span class="chev">&#8250;</span></button>
   <button class="tile" data-open="bible"><span class="tt">Bible Tracker</span><span class="eye" role="button" aria-label="Show or hide"></span><span class="chev">&#8250;</span></button>
 </div>
 </div>
@@ -2009,6 +2011,27 @@
     if (isLocked(which)) unlockThen(which, function () { openTracker(which); });
     else openTracker(which);
   };
+
+  // ---- Hidden way into the Goon Tracker (it has no tab on Home) ----
+  // Double tap the bottom-left corner, then double tap the bottom-right corner.
+  // Each corner is the bottom quarter of the screen and half its width.
+  var secret = { zone: null, at: 0, leftDone: 0 };
+  $("homeView").addEventListener("pointerup", function (e) {
+    if (screen !== "home") return;
+    var W = window.innerWidth, H = window.innerHeight;
+    if (e.clientY < H * 0.75) { secret.zone = null; secret.leftDone = 0; return; }
+    var zone = e.clientX < W / 2 ? "L" : "R", now = Date.now();
+    var dbl = secret.zone === zone && now - secret.at < 400;
+    secret.zone = dbl ? null : zone; // a third tap starts a new pair
+    secret.at = now;
+    if (!dbl) return;
+    if (zone === "L") { secret.leftDone = now; return; }
+    if (secret.leftDone && now - secret.leftDone < 3000) {
+      secret.leftDone = 0;
+      if (isLocked("goon")) unlockThen("goon", function () { openTracker("goon"); });
+      else openTracker("goon");
+    } else secret.leftDone = 0;
+  });
 
   // ---- Private trackers: hold a tab on Home to make it private (Face ID or a password) ----
   var locks = {};
