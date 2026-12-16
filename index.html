@@ -589,9 +589,10 @@
     return "hsl(" + hue.toFixed(0) + ", 92%, " + light + "%)";
   }
 
-  // Goon tracker colors: green = clean day, orange = porn but didn't goon, red = gooned
-  var GOON_COLORS = { clean: color(10), porn: color(5), gooned: color(0) };
-  function goonKind(g) { return g.gooned ? "gooned" : g.porn ? "porn" : "clean"; }
+  // Goon tracker colors: green = clean day, orange = gooned without porn, red = watched porn.
+  // Porn always wins: any day with porn is red, whether or not you gooned.
+  var GOON_COLORS = { clean: color(10), gooned: color(5), porn: color(0) };
+  function goonKind(g) { return g.porn ? "porn" : g.gooned ? "gooned" : "clean"; }
   var GOON_LABEL = { clean: "Clean", porn: "Porn", gooned: "Gooned" };
 
   // ---- State ----
@@ -634,7 +635,7 @@
   }
   function goonKey() {
     var k = el("div", "gkey");
-    ["clean", "porn", "gooned"].forEach(function (n) {
+    ["clean", "gooned", "porn"].forEach(function (n) {
       var sp = el("span"), i = el("i");
       i.style.background = GOON_COLORS[n];
       sp.appendChild(i);
