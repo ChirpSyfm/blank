@@ -57,6 +57,7 @@
   .topbar {
     display: flex;
     justify-content: flex-end;
+    gap: 4px;
     height: 34px;
     margin: -6px -6px 0 0;
   }
@@ -86,15 +87,6 @@
     text-align: center;
     flex: 1;
   }
-  .arrow {
-    width: 44px;
-    height: 44px;
-    border-radius: 22px;
-    font-size: 26px;
-    line-height: 44px;
-    color: var(--dim);
-  }
-  .arrow:active { background: var(--panel); }
   .today-btn {
     display: block;
     margin: 2px auto 0;
@@ -148,7 +140,6 @@
     padding: 4px 12px 24px;
     position: relative;
   }
-  .arrow.hide { visibility: hidden; }
 
   .dot {
     border-radius: 50%;
@@ -211,9 +202,9 @@
   .wrow .dot { width: 26px; height: 26px; }
   .wrow .dot.none { border: 2px solid var(--empty); }
 
-  /* Year view */
-  /* Year view: one year per page, swipe up/down to move exactly one year */
+  /* Week, month and year: one period per page, swipe up/down to move exactly one */
   main.paged { overflow: hidden; padding: 0; }
+  .blk { transform-origin: top center; }
   .pager { position: absolute; inset: 0; touch-action: none; will-change: transform; }
   .page { position: absolute; left: 0; right: 0; height: 100%; padding: 2px 12px 0; overflow: hidden; }
   .yblock { transform-origin: top center; }
@@ -366,6 +357,38 @@
   }
   .save:disabled { background: #444; color: #777; }
   .hint { font-size: 12px; color: var(--dim); text-align: center; margin-top: 8px; min-height: 15px; }
+  /* Sign-in screen */
+  .auth {
+    position: fixed;
+    inset: 0;
+    z-index: 50;
+    background: var(--bg);
+    display: none;
+    overflow-y: auto;
+    padding: calc(env(safe-area-inset-top) + 60px) 24px calc(env(safe-area-inset-bottom) + 24px);
+  }
+  .auth.show { display: block; }
+  .authbox { max-width: 360px; margin: 0 auto; display: flex; flex-direction: column; }
+  .authbox .logo { font-size: 56px; text-align: center; color: var(--text); margin-bottom: 8px; }
+  .authbox h2 { margin: 0; font-size: 24px; text-align: center; }
+  .authbox p { margin: 8px 0 22px; font-size: 14px; color: var(--dim); text-align: center; line-height: 1.4; }
+  .authbox input {
+    font: inherit;
+    font-size: 16px;
+    color: var(--text);
+    background: var(--panel);
+    border: 1.5px solid #4a4a4a;
+    border-radius: 12px;
+    padding: 13px 14px;
+    margin-bottom: 10px;
+    outline: none;
+    -webkit-user-select: text;
+    user-select: text;
+  }
+  .authbox input:focus { border-color: #777; }
+  .authbox .err { color: #ff8a80; }
+  .link { display: block; margin: 12px auto 0; font-size: 15px; color: var(--dim); padding: 6px 12px; }
+  .acct-line { text-align: center; font-size: 15px; margin: 6px 0 4px; word-break: break-all; }
   .clear {
     display: block;
     margin: 10px auto 0;
@@ -378,14 +401,15 @@
 <body>
 <header>
   <div class="topbar">
+    <button class="refresh" id="account" aria-label="Account">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="8" r="4"/><path d="M4 21c0-4.4 3.6-7 8-7s8 2.6 8 7"/></svg>
+    </button>
     <button class="refresh" id="refresh" aria-label="Refresh">
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 12a8 8 0 1 1-2.34-5.66"/><path d="M20 4v5h-5"/></svg>
     </button>
   </div>
   <div class="nav">
-    <button class="arrow" id="prev" aria-label="Previous">&#8249;</button>
     <h1 id="title"></h1>
-    <button class="arrow" id="next" aria-label="Next">&#8250;</button>
   </div>
   <button class="today-btn" id="todayBtn">Today</button>
   <div class="seg" id="seg">
@@ -411,21 +435,55 @@
   <button class="clear" id="clear">Clear this day</button>
 </div>
 
+<div class="scrim" id="acctScrim"></div>
+<div class="sheet" id="acctSheet">
+  <h2>Account</h2>
+  <div class="acct-line" id="acctEmail"></div>
+  <p id="acctStatus"></p>
+  <button class="clear" id="signOut">Sign out</button>
+</div>
+
+<div class="auth" id="auth">
+  <form class="authbox" id="authForm">
+    <div class="logo">:)</div>
+    <h2>The Tracker</h2>
+    <p id="authMsg">Sign in so your days are saved to your account. They stay even if you delete the app or get a new phone.</p>
+    <input id="authEmail" type="email" placeholder="Email" autocomplete="email" autocapitalize="off" autocorrect="off" spellcheck="false" required>
+    <input id="authPass" type="password" placeholder="Password" autocomplete="current-password" required>
+    <button class="save" id="authGo" type="submit">Sign in</button>
+    <div class="hint err" id="authErr"></div>
+    <button class="link" id="authSwitch" type="button">New here? Create an account</button>
+    <button class="link" id="authForgot" type="button">Forgot password?</button>
+  </form>
+</div>
+
 <script>
 (function () {
   var MONTHS = ["January","February","March","April","May","June","July","August","September","October","November","December"];
   var DOW = ["Sun","Mon","Tue","Wed","Thu","Fri","Sat"];
-  var KEY = "blank.days";
+  var KEY = "blank.days", NOTES_KEY = "blank.notes", MIGRATED_KEY = "blank.migrated";
 
-  // ---- Storage: { "YYYY-MM-DD": 0..10 } kept on this device ----
+  // ---- Storage. The account (see sync.js) is the real copy; this device keeps a mirror so the app opens instantly. ----
   var ratings = {};
   try { ratings = JSON.parse(localStorage.getItem(KEY)) || {}; } catch (e) {}
-  // What happened each day: { "YYYY-MM-DD": "text" }
   var notes = {};
-  try { notes = JSON.parse(localStorage.getItem("blank.notes")) || {}; } catch (e) {}
+  try { notes = JSON.parse(localStorage.getItem(NOTES_KEY)) || {}; } catch (e) {}
   function save() {
-    localStorage.setItem(KEY, JSON.stringify(ratings));
-    localStorage.setItem("blank.notes", JSON.stringify(notes));
+    try {
+      localStorage.setItem(KEY, JSON.stringify(ratings));
+      localStorage.setItem(NOTES_KEY, JSON.stringify(notes));
+    } catch (e) {}
+  }
+
+  // Changes made before the account has loaded wait here, then go up.
+  var pending = {};
+  function pushDay(k) {
+    var gone = ratings[k] == null;
+    if (window.TrackerSync && TrackerSync.ready()) {
+      if (gone) TrackerSync.remove(k); else TrackerSync.put(k, ratings[k], notes[k]);
+    } else {
+      pending[k] = gone ? null : { score: ratings[k], note: notes[k] || "" };
+    }
   }
 
   function key(d) {
@@ -473,16 +531,29 @@
 
   function weekStart(d) { return addDays(d, -d.getDay()); }
 
-  // ---- Renderers ----
-  function renderMonth() {
-    var y = cursor.getFullYear(), m = cursor.getMonth();
-    $("title").textContent = MONTHS[m] + " " + y;
-    var t = today();
+  // The period `o` steps away from date c in the current view
+  function shift(c, o) {
+    if (view === "week") return addDays(weekStart(c), 7 * o);
+    if (view === "year") return new Date(c.getFullYear() + o, 0, 1);
+    return new Date(c.getFullYear(), c.getMonth() + o, 1);
+  }
 
+  function titleFor(c) {
+    if (view === "year") return String(c.getFullYear());
+    if (view === "month") return MONTHS[c.getMonth()] + " " + c.getFullYear();
+    var s = weekStart(c), e = addDays(s, 6);
+    return s.getMonth() === e.getMonth()
+      ? MONTHS[s.getMonth()].slice(0, 3) + " " + s.getDate() + " – " + e.getDate()
+      : MONTHS[s.getMonth()].slice(0, 3) + " " + s.getDate() + " – " + MONTHS[e.getMonth()].slice(0, 3) + " " + e.getDate();
+  }
+
+  // ---- Page builders ----
+  function monthBlock(c) {
+    var y = c.getFullYear(), m = c.getMonth(), t = today();
+    var block = el("section", "blk");
     var dow = el("div", "dow");
     DOW.forEach(function (n) { dow.appendChild(el("span", null, n.charAt(0))); });
-    main.appendChild(dow);
-
+    block.appendChild(dow);
     var grid = el("div", "month");
     var first = new Date(y, m, 1).getDay();
     var days = new Date(y, m + 1, 0).getDate();
@@ -497,17 +568,13 @@
       b.onclick = openSheet.bind(null, d);
       grid.appendChild(b);
     }
-    main.appendChild(grid);
+    block.appendChild(grid);
+    return block;
   }
 
-  function renderWeek() {
-    var s = weekStart(cursor), e = addDays(s, 6), t = today();
-    var title = s.getMonth() === e.getMonth()
-      ? MONTHS[s.getMonth()].slice(0, 3) + " " + s.getDate() + " – " + e.getDate()
-      : MONTHS[s.getMonth()].slice(0, 3) + " " + s.getDate() + " – " + MONTHS[e.getMonth()].slice(0, 3) + " " + e.getDate();
-    $("title").textContent = title;
-
-    var list = el("div", "week");
+  function weekBlock(c) {
+    var s = weekStart(c), t = today();
+    var list = el("section", "blk week");
     for (var i = 0; i < 7; i++) {
       var d = addDays(s, i);
       var r = el("button", "wrow");
@@ -521,16 +588,12 @@
       r.onclick = openSheet.bind(null, d);
       list.appendChild(r);
     }
-    main.appendChild(list);
+    return list;
   }
-
-  // ---- Year view: one year per page. A swipe moves exactly one year; the side scroller jumps far. ----
-  var pager = null, animating = false;
-  var SCRUB_FROM = 2000, SCRUB_TO = today().getFullYear() + 10;
 
   function yearBlock(y) {
     var t = today();
-    var block = el("section", "yblock");
+    var block = el("section", "blk yblock");
     block.dataset.year = y;
     if (y === t.getFullYear()) block.classList.add("current");
     block.appendChild(el("h2", "yhead", y));
@@ -566,27 +629,37 @@
     return block;
   }
 
-  function renderYear() {
-    var y = cursor.getFullYear();
-    $("title").textContent = String(y);
+  function blockFor(c) {
+    if (view === "week") return weekBlock(c);
+    if (view === "year") return yearBlock(c.getFullYear());
+    return monthBlock(c);
+  }
+
+  // ---- Paging: previous, current and next period stacked; a swipe moves exactly one ----
+  var pager = null, animating = false, drag = null, renderLater = false;
+  var SCRUB_FROM = 2000, SCRUB_TO = today().getFullYear() + 10;
+
+  function renderPages() {
     pager = el("div", "pager");
     [-1, 0, 1].forEach(function (o) {
       var pg = el("div", "page");
       pg.style.top = (o * 100) + "%";
-      pg.appendChild(yearBlock(y + o));
+      pg.appendChild(blockFor(o ? shift(cursor, o) : cursor));
       pager.appendChild(pg);
     });
     main.appendChild(pager);
-    main.appendChild(scrub);
-    placeThumb(y);
-    // Shrink a year to fit the screen if it's too tall
+    if (view === "year") {
+      main.appendChild(scrub);
+      placeThumb(cursor.getFullYear());
+    }
+    // Shrink a page to fit the screen if it's too tall
     Array.prototype.forEach.call(pager.children, function (pg) {
-      var blk = pg.firstChild, h = blk.offsetHeight, room = pg.clientHeight - 6;
-      if (h > room) blk.style.transform = "scale(" + (room / h) + ")";
+      var blk = pg.firstChild, bh = blk.offsetHeight, room = pg.clientHeight - 6;
+      if (bh > room) blk.style.transform = "scale(" + (room / bh) + ")";
     });
   }
 
-  // Finish a swipe: dir 1 = next year, -1 = previous year, 0 = bounce back
+  // Finish a swipe: dir 1 = next, -1 = previous, 0 = bounce back
   function settle(dir) {
     if (!pager) return;
     var H = main.clientHeight;
@@ -595,29 +668,34 @@
     pager.style.transform = "translateY(" + (-dir * H) + "px)";
     setTimeout(function () {
       animating = false;
-      if (dir) { cursor = new Date(cursor.getFullYear() + dir, 0, 1); render(); }
+      if (dir) { cursor = shift(cursor, dir); render(); }
+      else if (renderLater) render();
       else if (pager) pager.style.transition = "";
     }, 330);
   }
 
-  var drag = null;
   main.addEventListener("touchstart", function (e) {
-    if (view !== "year" || animating || !pager) return;
+    if (animating || !pager) return;
     drag = { y: e.touches[0].clientY, t: Date.now(), dy: 0 };
     pager.style.transition = "none";
   }, { passive: true });
   main.addEventListener("touchmove", function (e) {
-    if (!drag) return;
+    if (!drag || !pager) return;
     var H = main.clientHeight;
     drag.dy = Math.max(-H, Math.min(H, e.touches[0].clientY - drag.y));
     if (Math.abs(drag.dy) > 6) e.preventDefault();
     pager.style.transform = "translateY(" + drag.dy + "px)";
-    if (Math.abs(drag.dy) > 20) showScrub();
+    if (view === "year" && Math.abs(drag.dy) > 20) showScrub();
   }, { passive: false });
   function endDrag() {
     if (!drag) return;
     var d = drag, H = main.clientHeight;
     drag = null;
+    if (Math.abs(d.dy) < 6) { // a tap, not a swipe
+      if (pager) pager.style.transform = "";
+      if (renderLater) render();
+      return;
+    }
     var v = d.dy / Math.max(1, Date.now() - d.t); // speed in px per ms
     var dir = 0;
     if (d.dy < -H * 0.2 || (v < -0.35 && d.dy < -30)) dir = 1;
@@ -627,12 +705,11 @@
   main.addEventListener("touchend", endDrag);
   main.addEventListener("touchcancel", function () { if (drag) { drag = null; settle(0); } });
 
-  // Mouse wheel / trackpad: one year per scroll gesture
+  // Mouse wheel / trackpad: one period per scroll gesture
   var wheelAcc = 0, wheelLock = false, wheelIdle;
   main.addEventListener("wheel", function (e) {
-    if (view !== "year") return;
     e.preventDefault();
-    showScrub();
+    if (view === "year") showScrub();
     clearTimeout(wheelIdle);
     wheelIdle = setTimeout(function () { wheelAcc = 0; wheelLock = false; }, 250);
     if (wheelLock || animating) return;
@@ -640,7 +717,7 @@
     if (Math.abs(wheelAcc) > 40) { settle(wheelAcc > 0 ? 1 : -1); wheelLock = true; wheelAcc = 0; }
   }, { passive: false });
 
-  // Side scroller: shows up while you swipe, stays a few seconds, drag it to jump many years
+  // Side scroller (year view): shows up while you swipe, stays a few seconds, drag it to jump many years
   var scrub = el("div", "scrub"), thumb = el("div", "thumb"), bubble = el("div", "bubble");
   scrub.appendChild(thumb);
   scrub.appendChild(bubble);
@@ -698,13 +775,13 @@
   }
 
   function render() {
+    renderLater = false;
     history.replaceState(null, "", "#" + view + "/" + key(cursor));
+    $("title").textContent = titleFor(cursor);
     main.innerHTML = "";
     pager = null;
-    main.classList.toggle("paged", view === "year");
-    if (view === "week") renderWeek();
-    else if (view === "year") renderYear();
-    else renderMonth();
+    main.classList.add("paged");
+    renderPages();
     var btns = $("seg").querySelectorAll("button");
     Array.prototype.forEach.call(btns, function (b, i) {
       var on = b.dataset.view === view;
@@ -712,14 +789,15 @@
       if (on) $("pill").style.transform = "translateX(" + (i * 100) + "%)";
     });
     $("todayBtn").classList.toggle("show", !inCurrentPeriod());
-    // In the year view you scroll instead of using arrows
-    $("prev").classList.toggle("hide", view === "year");
-    $("next").classList.toggle("hide", view === "year");
+  }
+  // Redraw now, or right after a swipe if one is in progress
+  function safeRender() {
+    if (drag || animating) renderLater = true;
+    else render();
   }
 
   function setView(v) {
     view = v;
-    main.scrollTop = 0;
     render();
   }
 
@@ -736,14 +814,6 @@
       { transform: "translate(" + dx + "px," + dy + "px) scale(" + sc + ")", opacity: 0.15 },
       { transform: "none", opacity: 1 }
     ], { duration: 420, easing: "cubic-bezier(0.25, 0.8, 0.25, 1)" });
-  }
-
-  function step(dir) {
-    if (view === "week") cursor = addDays(cursor, 7 * dir);
-    else if (view === "year") cursor = new Date(cursor.getFullYear() + dir, cursor.getMonth(), 1);
-    else cursor = new Date(cursor.getFullYear(), cursor.getMonth() + dir, 1);
-    main.scrollTop = 0;
-    render();
   }
 
   // ---- Rating sheet: pick a number, then write what happened (required) ----
@@ -803,6 +873,7 @@
     ratings[k] = picked;
     notes[k] = text.value.trim();
     save();
+    pushDay(k);
     closeSheet();
     render();
   };
@@ -819,6 +890,7 @@
     delete ratings[k];
     delete notes[k];
     save();
+    pushDay(k);
     closeSheet();
     render();
   };
@@ -835,6 +907,119 @@
     visualViewport.addEventListener("scroll", fit);
   }
 
+  // ---- Account: sign-in screen and account sheet (the syncing itself lives in sync.js) ----
+  var account = { configured: null, email: null, sync: "" };
+  var authMode = "signin";
+  var SYNC_TEXT = {
+    saved: "Everything is saved to your account.",
+    saving: "Saving to your account…",
+    offline: "Offline. Your changes are kept on this phone and save to your account when you're back online.",
+    error: "Couldn't reach your account. Your changes are kept on this phone and will retry."
+  };
+
+  function setAuthMode(m) {
+    authMode = m;
+    $("authGo").textContent = m === "signup" ? "Create account" : "Sign in";
+    $("authPass").setAttribute("autocomplete", m === "signup" ? "new-password" : "current-password");
+    $("authPass").placeholder = m === "signup" ? "Password (at least 6 characters)" : "Password";
+    $("authSwitch").textContent = m === "signup" ? "Already have an account? Sign in" : "New here? Create an account";
+    $("authForgot").style.display = m === "signup" ? "none" : "block";
+    $("authErr").textContent = "";
+  }
+  function authError(err) {
+    var c = (err && err.code) || "";
+    if (c === "auth/invalid-credential" || c === "auth/wrong-password" || c === "auth/user-not-found") return "Wrong email or password.";
+    if (c === "auth/email-already-in-use") return "That email already has an account. Sign in instead.";
+    if (c === "auth/weak-password") return "Use a password with at least 6 characters.";
+    if (c === "auth/invalid-email") return "That doesn't look like an email address.";
+    if (c === "auth/network-request-failed") return "No connection. Check your internet and try again.";
+    if (c === "auth/too-many-requests") return "Too many tries. Wait a minute and try again.";
+    return "Something went wrong. Try again.";
+  }
+  $("authSwitch").onclick = function () { setAuthMode(authMode === "signup" ? "signin" : "signup"); };
+  $("authForm").onsubmit = function (e) {
+    e.preventDefault();
+    if (!window.TrackerSync) return;
+    var em = $("authEmail").value.trim(), pw = $("authPass").value;
+    $("authGo").disabled = true;
+    $("authErr").textContent = "";
+    var go = authMode === "signup" ? TrackerSync.signUp(em, pw) : TrackerSync.signIn(em, pw);
+    go.catch(function (err) { $("authErr").textContent = authError(err); })
+      .then(function () { $("authGo").disabled = false; });
+  };
+  $("authForgot").onclick = function () {
+    var em = $("authEmail").value.trim();
+    if (!em) { $("authErr").textContent = "Type your email above first."; return; }
+    if (!window.TrackerSync) return;
+    TrackerSync.reset(em).then(function () {
+      $("authErr").textContent = "Check your email for a link to reset your password.";
+    }, function (err) { $("authErr").textContent = authError(err); });
+  };
+
+  function updateAccountSheet() {
+    if (account.configured === false) {
+      $("acctEmail").textContent = "Accounts aren't switched on yet.";
+      $("acctStatus").textContent = "For now your days are kept on this phone only.";
+      $("signOut").style.display = "none";
+    } else if (account.email) {
+      $("acctEmail").textContent = "Signed in as " + account.email;
+      $("acctStatus").textContent = SYNC_TEXT[account.sync] || "";
+      $("signOut").style.display = "block";
+    } else {
+      $("acctEmail").textContent = "Connecting…";
+      $("acctStatus").textContent = "";
+      $("signOut").style.display = "none";
+    }
+  }
+  $("account").onclick = function () {
+    updateAccountSheet();
+    $("acctScrim").classList.add("open");
+    $("acctSheet").classList.add("open");
+  };
+  function closeAccount() {
+    $("acctScrim").classList.remove("open");
+    $("acctSheet").classList.remove("open");
+  }
+  $("acctScrim").onclick = closeAccount;
+  $("signOut").onclick = function () {
+    if (!confirm("Sign out? Your days stay saved in your account.")) return;
+    closeAccount();
+    if (window.TrackerSync) TrackerSync.signOut();
+  };
+
+  // Used by sync.js
+  window.TrackerApp = {
+    setConfigured: function (yes) { account.configured = yes; updateAccountSheet(); },
+    signedIn: function (email) {
+      account.email = email;
+      $("auth").classList.remove("show");
+      $("authPass").value = "";
+      updateAccountSheet();
+    },
+    signedOut: function () {
+      // Nothing is lost: everything is in the account. Clear this phone's copy so the next person sees nothing.
+      account.email = null;
+      ratings = {}; notes = {}; pending = {};
+      try { localStorage.removeItem(KEY); localStorage.removeItem(NOTES_KEY); localStorage.removeItem(MIGRATED_KEY); } catch (e) {}
+      closeSheet();
+      safeRender();
+      setAuthMode("signin");
+      $("auth").classList.add("show");
+      updateAccountSheet();
+    },
+    // Days saved on this phone before it had an account, to be added to the account once
+    takeGuest: function () {
+      var done = null;
+      try { done = localStorage.getItem(MIGRATED_KEY); } catch (e) {}
+      if (done || !Object.keys(ratings).length) return null;
+      return { ratings: JSON.parse(JSON.stringify(ratings)), notes: JSON.parse(JSON.stringify(notes)) };
+    },
+    markMigrated: function (uid) { try { localStorage.setItem(MIGRATED_KEY, uid); } catch (e) {} },
+    takePending: function () { var p = pending; pending = {}; return p; },
+    replaceAll: function (r, n) { ratings = r; notes = n; save(); safeRender(); },
+    setSync: function (state) { account.sync = state; updateAccountSheet(); }
+  };
+
   // ---- Controls ----
   $("refresh").onclick = function () {
     this.classList.add("spin");
@@ -846,37 +1031,24 @@
         .then(reload, reload);
     } else reload();
   };
-  $("prev").onclick = function () { step(-1); };
-  $("next").onclick = function () { step(1); };
   $("todayBtn").onclick = function () { cursor = today(); render(); };
   $("seg").onclick = function (e) {
     var v = e.target.dataset && e.target.dataset.view;
     if (!v) return;
-    // Week and Month always open on the current week / month; use the arrows to go back from there
+    // Week and Month always open on the current week / month; swipe up/down to go back from there
     if (v !== "year") cursor = today();
     setView(v);
   };
 
-  // Swipe left/right to change period
-  var sx = null, sy = null;
-  main.addEventListener("touchstart", function (e) {
-    sx = e.touches[0].clientX; sy = e.touches[0].clientY;
-  }, { passive: true });
-  main.addEventListener("touchend", function (e) {
-    if (sx == null || view === "year") return;
-    var dx = e.changedTouches[0].clientX - sx, dy = e.changedTouches[0].clientY - sy;
-    if (Math.abs(dx) > 60 && Math.abs(dx) > Math.abs(dy) * 1.5) step(dx < 0 ? 1 : -1);
-    sx = null;
-  }, { passive: true });
-
   // Keep "today" right if the app stays open past midnight
-  document.addEventListener("visibilitychange", function () { if (!document.hidden) render(); });
+  document.addEventListener("visibilitychange", function () { if (!document.hidden) safeRender(); });
 
   render();
   // Turn on the sliding animation only after the first draw, so it doesn't slide on launch
   requestAnimationFrame(function () { $("seg").classList.add("ready"); });
 })();
 </script>
+<script type="module" src="sync.js"></script>
 <script>
   if ("serviceWorker" in navigator) {
     navigator.serviceWorker.register("sw.js").catch(function () {});
