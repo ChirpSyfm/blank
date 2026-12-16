@@ -248,7 +248,7 @@
     left: 3px;
     width: calc((100% - 6px) / 3);
     border-radius: 8px;
-    background: #505050;
+    background: var(--accent);
     pointer-events: none;
   }
   .seg.ready .pill { transition: transform 0.35s cubic-bezier(0.3, 0.8, 0.25, 1); }
@@ -759,6 +759,7 @@
   function dotFor(d) {
     var f = fillFor(d);
     var dot = el("span", "dot");
+    dot.dataset.k = key(d); // lets the Dates switch move each day's circle to its new spot
     if (f == null) dot.classList.add("none");
     else dot.style.background = f;
     return dot;
@@ -921,6 +922,7 @@
     var t = today(), g = el("div", "clump");
     for (var d = new Date(y, 0, 1); d.getFullYear() === y; d = addDays(d, 1)) {
       var c = el("span");
+      c.dataset.k = key(d);
       var f = fillFor(d);
       if (f != null) c.style.background = f;
       if (sameDay(d, t)) c.classList.add("today");
@@ -959,6 +961,7 @@
       for (var dnum = 1; dnum <= days; dnum++) {
         var d = new Date(y, m, dnum);
         var c = el("span");
+        c.dataset.k = key(d);
         var f = fillFor(d);
         if (f != null) c.style.background = f;
         if (sameDay(d, t)) c.classList.add("today");
@@ -1309,26 +1312,34 @@
     document.body.classList.toggle("nodates", !showDates);
     $("datesSwitch").classList.toggle("on", showDates);
   }
-  // Switching: the calendar zooms in and fades away, then the new look zooms back out and fades in
-  var datesBusy = false;
+  // Switching: every day's circle slides and resizes from where it was to where it goes, all at once.
+  // Month names, day numbers and letters simply come and go (new ones fade in as the circles settle).
   $("datesToggle").onclick = function () {
-    if (datesBusy) return;
     showDates = !showDates;
     localStorage.setItem("blank.dates", showDates ? "on" : "off");
     $("datesSwitch").classList.toggle("on", showDates); // the switch moves straight away
-    var swap = function () { applyDates(); render(); };
-    if (!main.animate || drag || animating) { swap(); return; }
-    datesBusy = true;
-    var big = "scale(1.06)";
-    var out = main.animate([{ opacity: 1, transform: "none" }, { opacity: 0, transform: big }],
-      { duration: 160, easing: "ease-in", fill: "forwards" });
-    out.onfinish = function () {
-      swap();
-      out.cancel();
-      var back = main.animate([{ opacity: 0, transform: big }, { opacity: 1, transform: "none" }],
-        { duration: 260, easing: "cubic-bezier(0.2, 0.8, 0.2, 1)" });
-      back.onfinish = back.oncancel = function () { datesBusy = false; };
-    };
+    var page = pager && pager.children[1];
+    if (!page || !Element.prototype.animate || drag || animating) { applyDates(); safeRender(); return; }
+    var before = {};
+    Array.prototype.forEach.call(page.querySelectorAll("[data-k]"), function (e) {
+      before[e.dataset.k] = e.getBoundingClientRect();
+    });
+    applyDates();
+    render();
+    page = pager.children[1];
+    var ease = { duration: 480, easing: "cubic-bezier(0.3, 0.8, 0.25, 1)" };
+    Array.prototype.forEach.call(page.querySelectorAll("[data-k]"), function (e) {
+      var a = before[e.dataset.k], b = e.getBoundingClientRect();
+      if (!a || !b.width || !b.height) return;
+      e.style.transformOrigin = "0 0";
+      e.animate([
+        { transform: "translate(" + (a.left - b.left) + "px," + (a.top - b.top) + "px) scale(" + (a.width / b.width) + "," + (a.height / b.height) + ")" },
+        { transform: "none" }
+      ], ease);
+    });
+    Array.prototype.forEach.call(page.querySelectorAll(".num, .dow, .mini h3, .avg"), function (e) {
+      e.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 260, delay: 200, fill: "backwards" });
+    });
   };
   applyDates();
 
