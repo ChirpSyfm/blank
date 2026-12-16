@@ -117,6 +117,35 @@
   .tile .tt { flex: 1; font-size: 18px; font-weight: 600; }
   .tile .ts { display: block; margin-top: 3px; font-size: 13px; font-weight: 400; color: var(--dim); }
   .tile .chev { color: var(--dim); font-size: 22px; }
+  .tile .tlock { display: none; width: 18px; height: 18px; color: var(--accent); margin-right: 2px; }
+  .tile.private .tlock { display: block; }
+  .tile { -webkit-touch-callout: none; }
+  /* Privacy sheet */
+  .lockbody { display: flex; flex-direction: column; gap: 10px; margin-top: 6px; }
+  .lockbody .opt {
+    padding: 14px 0;
+    border-radius: 12px;
+    background: var(--accent);
+    color: #fff;
+    font-size: 16px;
+    font-weight: 600;
+  }
+  .lockbody .opt.plain { background: #3a3a3a; }
+  .lockbody input {
+    font: inherit;
+    font-size: 16px;
+    color: var(--text);
+    background: var(--bg);
+    border: 1.5px solid #4a4a4a;
+    border-radius: 12px;
+    padding: 13px 14px;
+    outline: none;
+    -webkit-user-select: text;
+    user-select: text;
+  }
+  .lockbody input:focus { border-color: var(--accent); }
+  .lockbody .msg { font-size: 13px; color: var(--dim); text-align: center; line-height: 1.4; }
+  .lockbody .msg.err { color: #ff8a80; }
   /* Goon tracker sheet */
   .q { margin-top: 18px; }
   .q .ql { font-size: 16px; font-weight: 600; margin-bottom: 8px; text-align: center; }
@@ -575,8 +604,8 @@
   </div>
 </header>
 <div id="home">
-  <button class="tile" data-open="day"><span class="tt">Day Tracker</span><span class="chev">&#8250;</span></button>
-  <button class="tile" data-open="goon"><span class="tt">Goon Tracker</span><span class="chev">&#8250;</span></button>
+  <button class="tile" data-open="day"><span class="tt">Day Tracker</span><svg class="tlock" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg><span class="chev">&#8250;</span></button>
+  <button class="tile" data-open="goon"><span class="tt">Goon Tracker</span><svg class="tlock" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg><span class="chev">&#8250;</span></button>
 </div>
 </div>
 
@@ -639,6 +668,12 @@
   <button class="save" id="goonSave" disabled>Save</button>
   <div class="hint" id="goonHint">Answer both to save</div>
   <button class="clear" id="goonClear">Clear this day</button>
+</div>
+
+<div class="scrim" id="lockScrim"></div>
+<div class="sheet" id="lockSheet">
+  <h2 id="lockTitle"></h2>
+  <div class="lockbody" id="lockBody"></div>
 </div>
 
 <div class="scrim" id="acctScrim"></div>
@@ -1732,6 +1767,7 @@
       try {
         localStorage.removeItem(KEY); localStorage.removeItem(NOTES_KEY);
         localStorage.removeItem(MIGRATED_KEY); localStorage.removeItem(GOON_KEY);
+        localStorage.removeItem("blank.locks"); // signing back in to your account is how a forgotten lock is removed
       } catch (e) {}
       closeSheet();
       closeGoon();
@@ -1767,15 +1803,226 @@
   }
   Array.prototype.forEach.call(document.querySelectorAll(".js-refresh"), function (b) { b.onclick = refreshApp; });
   $("todayBtn").onclick = function () { cursor = today(); render(); };
-  $("back").onclick = function () { screen = "home"; render(); };
-  $("home").onclick = function (e) {
-    var t = e.target.closest("[data-open]");
-    if (!t) return;
-    screen = t.dataset.open;
+  $("back").onclick = function () { relock(screen); screen = "home"; render(); };
+  function openTracker(which) {
+    screen = which;
     view = "month";
     cursor = today();
     render();
+  }
+  $("home").onclick = function (e) {
+    var t = e.target.closest("[data-open]");
+    if (!t) return;
+    if (suppressTap) { suppressTap = false; return; } // that was a long press
+    var which = t.dataset.open;
+    if (isLocked(which)) unlockThen(which, function () { openTracker(which); });
+    else openTracker(which);
   };
+
+  // ---- Private trackers: hold a tab on Home to make it private (Face ID or a password) ----
+  var locks = {};
+  try { locks = JSON.parse(localStorage.getItem("blank.locks")) || {}; } catch (e) {}
+  function saveLocks() { localStorage.setItem("blank.locks", JSON.stringify(locks)); showLocks(); }
+  function showLocks() {
+    Array.prototype.forEach.call(document.querySelectorAll("#home [data-open]"), function (t) {
+      t.classList.toggle("private", !!locks[t.dataset.open]);
+    });
+  }
+  // Unlocked trackers stay open while you use the app (and through the refresh button)
+  function unlockedSet() { try { return JSON.parse(sessionStorage.getItem("blank.unlocked")) || {}; } catch (e) { return {}; } }
+  function setUnlocked(which, yes) {
+    var u = unlockedSet();
+    if (yes) u[which] = 1; else delete u[which];
+    sessionStorage.setItem("blank.unlocked", JSON.stringify(u));
+  }
+  function isLocked(which) { return !!locks[which] && !unlockedSet()[which]; }
+  function relock(which) { if (locks[which]) setUnlocked(which, false); }
+  // Lock again after the app has been in the background for a minute
+  document.addEventListener("visibilitychange", function () {
+    if (document.hidden) { sessionStorage.setItem("blank.hiddenAt", Date.now()); return; }
+    var at = +sessionStorage.getItem("blank.hiddenAt") || 0;
+    if (at && Date.now() - at > 60000) {
+      sessionStorage.removeItem("blank.unlocked");
+      if (screen !== "home" && locks[screen]) { closeSheet(); closeGoon(); screen = "home"; render(); }
+    }
+  });
+
+  function b64(buf) { return btoa(String.fromCharCode.apply(null, new Uint8Array(buf))); }
+  function unb64(s) { return Uint8Array.from(atob(s), function (c) { return c.charCodeAt(0); }); }
+  function rand(n) { return crypto.getRandomValues(new Uint8Array(n)); }
+  function hashPw(pw, salt) {
+    return crypto.subtle.importKey("raw", new TextEncoder().encode(pw), "PBKDF2", false, ["deriveBits"])
+      .then(function (k) {
+        return crypto.subtle.deriveBits({ name: "PBKDF2", salt: unb64(salt), iterations: 150000, hash: "SHA-256" }, k, 256);
+      }).then(b64);
+  }
+  var canFaceId = false;
+  if (window.PublicKeyCredential && PublicKeyCredential.isUserVerifyingPlatformAuthenticatorAvailable) {
+    PublicKeyCredential.isUserVerifyingPlatformAuthenticatorAvailable().then(function (ok) { canFaceId = ok; }, function () {});
+  }
+
+  function lockSheet(title, build) {
+    $("lockTitle").textContent = title;
+    var body = $("lockBody");
+    body.innerHTML = "";
+    build(body);
+    lockOpenedAt = Date.now();
+    $("lockScrim").classList.add("open");
+    $("lockSheet").classList.add("open");
+  }
+  function closeLock() {
+    var i = $("lockBody").querySelector("input");
+    if (i) i.blur();
+    $("lockScrim").classList.remove("open");
+    $("lockSheet").classList.remove("open");
+  }
+  var lockOpenedAt = 0;
+  $("lockScrim").onclick = function () { if (Date.now() - lockOpenedAt > 400) closeLock(); };
+  function opt(text, fn, plain) {
+    var b = el("button", "opt" + (plain ? " plain" : ""), text);
+    b.type = "button";
+    b.onclick = fn;
+    return b;
+  }
+
+  // Ask for Face ID or the password, then carry on
+  function unlockThen(which, then) {
+    var lk = locks[which], name = TRACKER_NAME[which];
+    var ok = function () { setUnlocked(which, true); closeLock(); then(); };
+    if (lk.type === "faceid") {
+      var tryFace = function () {
+        navigator.credentials.get({ publicKey: {
+          challenge: rand(32),
+          allowCredentials: [{ type: "public-key", id: unb64(lk.cred) }],
+          userVerification: "required",
+          timeout: 60000
+        } }).then(ok, function () {
+          lockSheet(name + " is private", function (body) {
+            body.appendChild(el("div", "msg", "Face ID didn't unlock it."));
+            body.appendChild(opt("Try Face ID again", tryFace));
+            body.appendChild(el("div", "msg", "Can't use Face ID? Sign out from the person icon and sign back in to your account. That removes the lock."));
+          });
+        });
+      };
+      tryFace();
+      return;
+    }
+    lockSheet(name + " is private", function (body) {
+      var inp = el("input");
+      inp.type = "password";
+      inp.placeholder = "Password";
+      inp.autocomplete = "current-password";
+      var msg = el("div", "msg", "Enter your password to open it.");
+      var go = function () {
+        hashPw(inp.value, lk.salt).then(function (h) {
+          if (h === lk.hash) ok();
+          else { msg.textContent = "That's not the password."; msg.classList.add("err"); inp.select(); }
+        });
+      };
+      inp.onkeydown = function (e) { if (e.key === "Enter") go(); };
+      body.appendChild(inp);
+      body.appendChild(opt("Unlock", go));
+      body.appendChild(msg);
+      body.appendChild(el("div", "msg", "Forgot it? Sign out from the person icon and sign back in to your account. That removes the lock."));
+      setTimeout(function () { inp.focus(); }, 250);
+    });
+  }
+
+  function makePrivate(which) {
+    var name = TRACKER_NAME[which];
+    lockSheet("Make " + name + " private", function (body) {
+      body.appendChild(el("div", "msg", "Opening it will need Face ID or a password."));
+      if (canFaceId) body.appendChild(opt("Use Face ID", function () {
+        navigator.credentials.create({ publicKey: {
+          challenge: rand(32),
+          rp: { name: "The Tracker" },
+          user: { id: rand(16), name: name + " lock", displayName: name + " lock" },
+          pubKeyCredParams: [{ type: "public-key", alg: -7 }, { type: "public-key", alg: -257 }],
+          authenticatorSelection: { authenticatorAttachment: "platform", userVerification: "required", residentKey: "discouraged" },
+          timeout: 60000
+        } }).then(function (c) {
+          locks[which] = { type: "faceid", cred: b64(c.rawId) };
+          saveLocks();
+          closeLock();
+        }, function () {
+          var m = body.querySelector(".msg");
+          m.textContent = "Face ID wasn't set up. Try again, or use a password.";
+          m.classList.add("err");
+        });
+      }));
+      body.appendChild(opt("Use a password", function () { choosePassword(which); }, canFaceId));
+    });
+  }
+  function choosePassword(which) {
+    lockSheet("Choose a password", function (body) {
+      var a = el("input"), b = el("input");
+      a.type = b.type = "password";
+      a.autocomplete = b.autocomplete = "new-password";
+      a.placeholder = "Password";
+      b.placeholder = "Type it again";
+      var msg = el("div", "msg", "You'll need this to open " + TRACKER_NAME[which] + ".");
+      var go = function () {
+        if (!a.value) { msg.textContent = "Type a password first."; msg.classList.add("err"); return; }
+        if (a.value !== b.value) { msg.textContent = "The two passwords don't match."; msg.classList.add("err"); return; }
+        var salt = b64(rand(16));
+        hashPw(a.value, salt).then(function (h) {
+          locks[which] = { type: "pw", salt: salt, hash: h };
+          saveLocks();
+          closeLock();
+        });
+      };
+      b.onkeydown = function (e) { if (e.key === "Enter") go(); };
+      body.appendChild(a);
+      body.appendChild(b);
+      body.appendChild(opt("Make private", go));
+      body.appendChild(msg);
+      setTimeout(function () { a.focus(); }, 250);
+    });
+  }
+  function privacyMenu(which) {
+    var name = TRACKER_NAME[which];
+    if (!locks[which]) {
+      lockSheet(name, function (body) {
+        body.appendChild(opt("Make private", function () { makePrivate(which); }));
+      });
+      return;
+    }
+    lockSheet(name, function (body) {
+      body.appendChild(el("div", "msg", "Private: opening it needs " + (locks[which].type === "faceid" ? "Face ID" : "your password") + "."));
+      body.appendChild(opt("Remove privacy", function () {
+        var remove = function () { delete locks[which]; saveLocks(); setUnlocked(which, false); closeLock(); };
+        if (unlockedSet()[which]) remove();
+        else unlockThen(which, remove);
+      }));
+    });
+  }
+
+  // Holding a tab for half a second opens the privacy options
+  var holdTimer = null, suppressTap = false, holdX = 0, holdY = 0;
+  $("home").addEventListener("touchstart", function (e) {
+    suppressTap = false;
+    var t = e.target.closest("[data-open]");
+    if (!t) return;
+    holdX = e.touches[0].clientX; holdY = e.touches[0].clientY;
+    clearTimeout(holdTimer);
+    holdTimer = setTimeout(function () {
+      suppressTap = true;
+      if (navigator.vibrate) navigator.vibrate(10);
+      privacyMenu(t.dataset.open);
+    }, 500);
+  }, { passive: true });
+  $("home").addEventListener("touchmove", function (e) {
+    if (Math.abs(e.touches[0].clientX - holdX) > 10 || Math.abs(e.touches[0].clientY - holdY) > 10) clearTimeout(holdTimer);
+  }, { passive: true });
+  $("home").addEventListener("touchend", function (e) {
+    clearTimeout(holdTimer);
+    // after a long press, stop the lift from also counting as a tap (which would close the sheet again)
+    if (suppressTap) { e.preventDefault(); suppressTap = false; }
+  }, { passive: false });
+  $("home").addEventListener("contextmenu", function (e) { e.preventDefault(); });
+  showLocks();
+  // A private tracker opened straight from the address (a refresh or a link) still needs unlocking
+  if (screen !== "home" && isLocked(screen)) screen = "home";
   $("seg").onclick = function (e) {
     var v = e.target.dataset && e.target.dataset.view;
     if (!v) return;
