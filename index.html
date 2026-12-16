@@ -254,6 +254,9 @@
     padding: 18px 18px calc(22px + env(safe-area-inset-bottom));
     transform: translateY(100%);
     transition: transform 0.25s ease;
+    display: flex;
+    flex-direction: column;
+    max-height: calc(100% - env(safe-area-inset-top) - 20px);
   }
   .sheet.open { transform: translateY(0); }
   .sheet h2 { margin: 0; font-size: 18px; font-weight: 600; text-align: center; }
@@ -275,9 +278,40 @@
     color: #1b1b1b;
   }
   .scores button.sel { box-shadow: 0 0 0 3px #333, 0 0 0 5.5px #fff; }
+  .note { display: none; flex-direction: column; min-height: 0; margin-top: 20px; }
+  .note.show { display: flex; }
+  .note label { font-size: 16px; font-weight: 600; margin-bottom: 8px; }
+  .note textarea {
+    font: inherit;
+    font-size: 16px;
+    line-height: 1.4;
+    color: var(--text);
+    background: #2a2a2a;
+    border: 1.5px solid #4a4a4a;
+    border-radius: 12px;
+    padding: 12px;
+    min-height: 110px;
+    max-height: 45vh;
+    resize: none;
+    outline: none;
+    -webkit-user-select: text;
+    user-select: text;
+  }
+  .note textarea:focus { border-color: #777; }
+  .save {
+    margin-top: 12px;
+    padding: 13px 0;
+    border-radius: 12px;
+    background: #e8e8e8;
+    color: #1b1b1b;
+    font-size: 16px;
+    font-weight: 600;
+  }
+  .save:disabled { background: #444; color: #777; }
+  .hint { font-size: 12px; color: var(--dim); text-align: center; margin-top: 8px; min-height: 15px; }
   .clear {
     display: block;
-    margin: 18px auto 0;
+    margin: 10px auto 0;
     font-size: 15px;
     color: var(--dim);
     padding: 8px 16px;
@@ -311,7 +345,13 @@
   <h2 id="sheetTitle"></h2>
   <p>How did the day go?</p>
   <div class="scores" id="scores"></div>
-  <button class="clear" id="clear">Clear</button>
+  <div class="note" id="note">
+    <label for="noteText" id="noteLabel"></label>
+    <textarea id="noteText" placeholder="Write about what happened…"></textarea>
+    <button class="save" id="save" disabled>Save</button>
+    <div class="hint" id="hint">Write something to save</div>
+  </div>
+  <button class="clear" id="clear">Clear this day</button>
 </div>
 
 <script>
@@ -323,7 +363,13 @@
   // ---- Storage: { "YYYY-MM-DD": 0..10 } kept on this device ----
   var ratings = {};
   try { ratings = JSON.parse(localStorage.getItem(KEY)) || {}; } catch (e) {}
-  function save() { localStorage.setItem(KEY, JSON.stringify(ratings)); }
+  // What happened each day: { "YYYY-MM-DD": "text" }
+  var notes = {};
+  try { notes = JSON.parse(localStorage.getItem("blank.notes")) || {}; } catch (e) {}
+  function save() {
+    localStorage.setItem(KEY, JSON.stringify(ratings));
+    localStorage.setItem("blank.notes", JSON.stringify(notes));
+  }
 
   function key(d) {
     return d.getFullYear() + "-" + String(d.getMonth() + 1).padStart(2, "0") + "-" + String(d.getDate()).padStart(2, "0");
@@ -506,35 +552,94 @@
     render();
   }
 
-  // ---- Rating sheet ----
-  var editing = null;
-  var scoresBox = $("scores");
+  // ---- Rating sheet: pick a number, then write what happened (required) ----
+  var editing = null, picked = null, startText = "";
+  var scoresBox = $("scores"), text = $("noteText");
   for (var s = 0; s <= 10; s++) {
     var b = el("button", null, s);
     b.style.background = color(s);
-    b.onclick = (function (val) {
-      return function () { ratings[key(editing)] = val; save(); closeSheet(); render(); };
-    })(s);
+    b.onclick = (function (val) { return function () { pick(val); }; })(s);
     scoresBox.appendChild(b);
   }
 
+  function pick(val) {
+    var first = picked == null;
+    picked = val;
+    Array.prototype.forEach.call(scoresBox.children, function (b, i) {
+      b.classList.toggle("sel", i === val);
+    });
+    $("noteLabel").textContent = "What made it a " + val + "?";
+    $("note").classList.add("show");
+    if (first && !text.value) text.focus();
+  }
+
+  function hasText() { return text.value.trim().length > 0; }
+  function updateSave() {
+    $("save").disabled = !hasText();
+    $("hint").textContent = hasText() ? "" : "Write something to save";
+    // grow the box with what you type (it scrolls once it gets tall)
+    text.style.height = "auto";
+    text.style.height = text.scrollHeight + 3 + "px";
+  }
+  text.addEventListener("input", updateSave);
+
   function openSheet(d) {
     editing = d;
+    picked = null;
+    var k = key(d);
     $("sheetTitle").textContent = DOW[d.getDay()] + ", " + MONTHS[d.getMonth()] + " " + d.getDate();
-    var cur = ratings[key(d)];
-    Array.prototype.forEach.call(scoresBox.children, function (b, i) {
-      b.classList.toggle("sel", cur === i);
-    });
-    $("clear").style.visibility = cur == null ? "hidden" : "visible";
+    text.value = startText = notes[k] || "";
+    $("note").classList.remove("show");
+    Array.prototype.forEach.call(scoresBox.children, function (b) { b.classList.remove("sel"); });
+    if (ratings[k] != null) pick(ratings[k]);
+    $("clear").style.display = ratings[k] == null ? "none" : "block";
+    updateSave();
     $("scrim").classList.add("open");
     $("sheet").classList.add("open");
   }
   function closeSheet() {
+    text.blur();
     $("scrim").classList.remove("open");
     $("sheet").classList.remove("open");
   }
-  $("scrim").onclick = closeSheet;
-  $("clear").onclick = function () { delete ratings[key(editing)]; save(); closeSheet(); render(); };
+
+  $("save").onclick = function () {
+    if (!hasText() || picked == null) return;
+    var k = key(editing);
+    ratings[k] = picked;
+    notes[k] = text.value.trim();
+    save();
+    closeSheet();
+    render();
+  };
+  // Tapping outside closes, but never throws away something you've typed
+  $("scrim").onclick = function () {
+    if (text.value !== startText && hasText()) {
+      if (!confirm("Close without saving what you wrote?")) return;
+    }
+    closeSheet();
+  };
+  $("clear").onclick = function () {
+    if (!confirm("Remove the rating and what you wrote for this day?")) return;
+    var k = key(editing);
+    delete ratings[k];
+    delete notes[k];
+    save();
+    closeSheet();
+    render();
+  };
+
+  // Keep the sheet above the iPhone keyboard
+  if (window.visualViewport) {
+    var fit = function () {
+      var vv = window.visualViewport;
+      var kb = Math.max(0, window.innerHeight - vv.height - vv.offsetTop);
+      $("sheet").style.bottom = kb + "px";
+      $("sheet").style.paddingBottom = kb ? "14px" : "";
+    };
+    visualViewport.addEventListener("resize", fit);
+    visualViewport.addEventListener("scroll", fit);
+  }
 
   // ---- Controls ----
   $("refresh").onclick = function () {
