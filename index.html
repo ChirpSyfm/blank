@@ -794,24 +794,90 @@
   var pager = null, animating = false, drag = null, renderLater = false;
   var SCRUB_FROM = 2000, SCRUB_TO = today().getFullYear() + 10;
 
-  function renderPages() {
-    pager = el("div", "pager");
+  // Build the stacked pages for the current view and cursor, add them to the screen, and return them
+  function makePager() {
+    var pg0 = el("div", "pager");
     [-1, 0, 1].forEach(function (o) {
       var pg = el("div", "page");
       pg.style.top = (o * 100) + "%";
       pg.appendChild(blockFor(o ? shift(cursor, o) : cursor));
-      pager.appendChild(pg);
+      pg0.appendChild(pg);
     });
-    main.appendChild(pager);
-    if (view === "year") {
-      main.appendChild(scrub);
-      placeThumb(cursor.getFullYear());
-    }
+    main.appendChild(pg0);
     // Shrink a page to fit the screen if it's too tall
-    Array.prototype.forEach.call(pager.children, function (pg) {
+    Array.prototype.forEach.call(pg0.children, function (pg) {
       var blk = pg.firstChild, bh = blk.offsetHeight, room = pg.clientHeight - 6;
       if (bh > room) blk.style.transform = "scale(" + (room / bh) + ")";
     });
+    return pg0;
+  }
+  // The year view's side scroller comes and goes with the year view
+  function attachScrub() {
+    if (view === "year") {
+      main.appendChild(scrub);
+      placeThumb(cursor.getFullYear());
+    } else if (scrub.parentNode) {
+      scrub.parentNode.removeChild(scrub);
+    }
+  }
+  function renderPages() {
+    pager = makePager();
+    attachScrub();
+  }
+
+  // ---- Sideways: Week | Month | Year. Swiping or tapping a tab slides to the neighbouring view. ----
+  var VIEWS = ["week", "month", "year"];
+  var SLIDE = "transform 0.32s cubic-bezier(0.25, 0.8, 0.25, 1)";
+  // Which period to show when moving from one view to another by swiping
+  function cursorFor(to, from, c) {
+    var t = today();
+    if (to === "year") return new Date(c.getFullYear(), c.getMonth(), 1);
+    if (to === "month") {
+      if (from === "year") return c.getFullYear() === t.getFullYear() ? t : new Date(c.getFullYear(), 0, 1);
+      var mid = addDays(weekStart(c), 3); // the month most of the week is in
+      return new Date(mid.getFullYear(), mid.getMonth(), 1);
+    }
+    // to week: today's week in the current month, otherwise the first week of that month
+    if (c.getFullYear() === t.getFullYear() && c.getMonth() === t.getMonth()) return t;
+    return new Date(c.getFullYear(), c.getMonth(), 1);
+  }
+  // Build another view's pages off to the side without changing what's shown
+  function buildFor(v, c) {
+    var sv = view, sc = cursor;
+    view = v; cursor = c;
+    var pg = makePager();
+    view = sv; cursor = sc;
+    return pg;
+  }
+  // old slides out to one side while neu slides in from the other; dir 1 = towards Year, -1 = towards Week
+  function slideSwap(old, neu, dir, v, c) {
+    view = v; cursor = c;
+    renderHeader();
+    animating = true;
+    old.style.transition = neu.style.transition = SLIDE;
+    old.style.transform = "translateX(" + (-dir * 100) + "%)";
+    neu.style.transform = "translateX(0)";
+    setTimeout(function () {
+      animating = false;
+      if (old.parentNode) old.parentNode.removeChild(old);
+      pager = neu;
+      neu.style.transition = "";
+      neu.style.transform = "";
+      attachScrub();
+      if (renderLater) render();
+    }, 330);
+  }
+  // Tapping a tab
+  function switchView(v, c) {
+    var dir = VIEWS.indexOf(v) - VIEWS.indexOf(view);
+    if (!dir || !pager || animating) { view = v; cursor = c; render(); return; }
+    dir = dir > 0 ? 1 : -1;
+    scrub.classList.remove("show");
+    var old = pager, neu = buildFor(v, c);
+    neu.style.transition = old.style.transition = "none";
+    neu.style.transform = "translateX(" + (dir * 100) + "%)";
+    void neu.offsetWidth; // start the slide from there
+    slideSwap(old, neu, dir, v, c);
   }
 
   // Finish a swipe: dir 1 = next, -1 = previous, 0 = bounce back
@@ -829,24 +895,71 @@
     }, 330);
   }
 
+  // A drag decides early whether it's up/down (change period) or sideways (change view)
   main.addEventListener("touchstart", function (e) {
     if (animating || !pager) return;
-    drag = { y: e.touches[0].clientY, t: Date.now(), dy: 0 };
+    drag = { x: e.touches[0].clientX, y: e.touches[0].clientY, t: Date.now(), dx: 0, dy: 0, axis: null };
     pager.style.transition = "none";
   }, { passive: true });
   main.addEventListener("touchmove", function (e) {
     if (!drag || !pager) return;
+    var rx = e.touches[0].clientX - drag.x, ry = e.touches[0].clientY - drag.y;
+    if (!drag.axis) {
+      if (Math.max(Math.abs(rx), Math.abs(ry)) < 8) return;
+      drag.axis = Math.abs(rx) > Math.abs(ry) ? "x" : "y";
+      if (drag.axis === "x") startSideways(rx);
+    }
+    e.preventDefault();
+    if (drag.axis === "x") { moveSideways(rx); return; }
     var H = main.clientHeight;
-    drag.dy = Math.max(-H, Math.min(H, e.touches[0].clientY - drag.y));
-    if (Math.abs(drag.dy) > 6) e.preventDefault();
+    drag.dy = Math.max(-H, Math.min(H, ry));
     pager.style.transform = "translateY(" + drag.dy + "px)";
     if (view === "year" && Math.abs(drag.dy) > 20) showScrub();
   }, { passive: false });
+
+  function startSideways(rx) {
+    drag.dir = rx < 0 ? 1 : -1; // finger moving left goes towards Year
+    var target = VIEWS[VIEWS.indexOf(view) + drag.dir];
+    scrub.classList.remove("show");
+    if (!target) return; // already at Week or Year: it just stretches a little
+    drag.target = target;
+    drag.nc = cursorFor(target, view, cursor);
+    drag.neu = buildFor(target, drag.nc);
+    drag.neu.style.transition = "none";
+  }
+  function moveSideways(rx) {
+    var W = main.clientWidth;
+    // keep the finger on the side it started on
+    var dx = drag.dir === 1 ? Math.min(0, rx) : Math.max(0, rx);
+    if (!drag.neu) dx *= 0.25;
+    drag.dx = Math.max(-W, Math.min(W, dx));
+    pager.style.transform = "translateX(" + drag.dx + "px)";
+    if (drag.neu) drag.neu.style.transform = "translateX(" + (drag.dir * W + drag.dx) + "px)";
+  }
+  function endSideways(d) {
+    var W = main.clientWidth;
+    var v = Math.abs(d.dx) / Math.max(1, Date.now() - d.t);
+    var go = d.neu && (Math.abs(d.dx) > W * 0.25 || (v > 0.35 && Math.abs(d.dx) > 30));
+    if (go) { slideSwap(pager, d.neu, d.dir, d.target, d.nc); return; }
+    // not far enough: slide back
+    animating = true;
+    pager.style.transition = SLIDE;
+    pager.style.transform = "translateX(0)";
+    if (d.neu) { d.neu.style.transition = SLIDE; d.neu.style.transform = "translateX(" + (d.dir * 100) + "%)"; }
+    setTimeout(function () {
+      animating = false;
+      if (d.neu && d.neu.parentNode) d.neu.parentNode.removeChild(d.neu);
+      if (pager) { pager.style.transition = ""; pager.style.transform = ""; }
+      if (renderLater) render();
+    }, 330);
+  }
+
   function endDrag() {
     if (!drag) return;
     var d = drag, H = main.clientHeight;
     drag = null;
-    if (Math.abs(d.dy) < 6) { // a tap, not a swipe
+    if (d.axis === "x") { endSideways(d); return; }
+    if (!d.axis) { // a tap, not a swipe
       if (pager) pager.style.transform = "";
       if (renderLater) render();
       return;
@@ -858,17 +971,31 @@
     settle(dir);
   }
   main.addEventListener("touchend", endDrag);
-  main.addEventListener("touchcancel", function () { if (drag) { drag = null; settle(0); } });
+  main.addEventListener("touchcancel", function () {
+    if (!drag) return;
+    var d = drag;
+    drag = null;
+    if (d.axis === "x") { d.dx = 0; endSideways(d); } else settle(0);
+  });
 
-  // Mouse wheel / trackpad: one period per scroll gesture
-  var wheelAcc = 0, wheelLock = false, wheelIdle;
+  // Mouse wheel / trackpad: one period per up/down gesture, one view per sideways gesture
+  var wheelAcc = 0, wheelX = 0, wheelLock = false, wheelIdle;
   main.addEventListener("wheel", function (e) {
     if (!pager) return;
     e.preventDefault();
-    if (view === "year") showScrub();
     clearTimeout(wheelIdle);
-    wheelIdle = setTimeout(function () { wheelAcc = 0; wheelLock = false; }, 250);
+    wheelIdle = setTimeout(function () { wheelAcc = 0; wheelX = 0; wheelLock = false; }, 250);
     if (wheelLock || animating) return;
+    if (Math.abs(e.deltaX) > Math.abs(e.deltaY)) {
+      wheelX += e.deltaX;
+      if (Math.abs(wheelX) > 40) {
+        var to = VIEWS[VIEWS.indexOf(view) + (wheelX > 0 ? 1 : -1)];
+        if (to) switchView(to, cursorFor(to, view, cursor));
+        wheelLock = true; wheelX = 0;
+      }
+      return;
+    }
+    if (view === "year") showScrub();
     wheelAcc += e.deltaY;
     if (Math.abs(wheelAcc) > 40) { settle(wheelAcc > 0 ? 1 : -1); wheelLock = true; wheelAcc = 0; }
   }, { passive: false });
@@ -947,14 +1074,18 @@
       history.replaceState(null, "", "#home");
       return;
     }
-    tracker = screen;
-    $("tname").textContent = TRACKER_NAME[tracker];
-    history.replaceState(null, "", "#" + tracker + "/" + view + "/" + key(cursor));
-    $("title").textContent = titleFor(cursor);
+    renderHeader();
     main.innerHTML = "";
     pager = null;
     main.classList.add("paged");
     renderPages();
+  }
+  // The tracker name, period title, tabs and Today button
+  function renderHeader() {
+    tracker = screen;
+    $("tname").textContent = TRACKER_NAME[tracker];
+    history.replaceState(null, "", "#" + tracker + "/" + view + "/" + key(cursor));
+    $("title").textContent = titleFor(cursor);
     var btns = $("seg").querySelectorAll("button");
     Array.prototype.forEach.call(btns, function (b, i) {
       var on = b.dataset.view === view;
@@ -1278,8 +1409,7 @@
     var v = e.target.dataset && e.target.dataset.view;
     if (!v) return;
     // Week and Month always open on the current week / month; swipe up/down to go back from there
-    if (v !== "year") cursor = today();
-    setView(v);
+    switchView(v, v !== "year" ? today() : cursor);
   };
 
   // Keep "today" right if the app stays open past midnight
