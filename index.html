@@ -792,6 +792,24 @@
 
   // ---- Paging: previous, current and next period stacked; a swipe moves exactly one ----
   var pager = null, animating = false, drag = null, renderLater = false;
+
+  // Every slide runs through here. A new touch finishes the current slide at once,
+  // so you can keep swiping without waiting for the last one to settle.
+  var finishAnim = null;
+  function runAnim(done) {
+    animating = true;
+    var fired = false, timer;
+    function fin() {
+      if (fired) return;
+      fired = true;
+      clearTimeout(timer);
+      finishAnim = null;
+      animating = false;
+      done();
+    }
+    timer = setTimeout(fin, 330);
+    finishAnim = fin;
+  }
   var SCRUB_FROM = 2000, SCRUB_TO = today().getFullYear() + 10;
 
   // Build the stacked pages for the current view and cursor, add them to the screen, and return them
@@ -853,19 +871,17 @@
   function slideSwap(old, neu, dir, v, c) {
     view = v; cursor = c;
     renderHeader();
-    animating = true;
     old.style.transition = neu.style.transition = SLIDE;
     old.style.transform = "translateX(" + (-dir * 100) + "%)";
     neu.style.transform = "translateX(0)";
-    setTimeout(function () {
-      animating = false;
+    runAnim(function () {
       if (old.parentNode) old.parentNode.removeChild(old);
       pager = neu;
       neu.style.transition = "";
       neu.style.transform = "";
       attachScrub();
       if (renderLater) render();
-    }, 330);
+    });
   }
   // Tapping a tab
   function switchView(v, c) {
@@ -884,24 +900,38 @@
   function settle(dir) {
     if (!pager) return;
     var H = main.clientHeight;
-    animating = true;
     pager.style.transition = "transform 0.32s cubic-bezier(0.25, 0.8, 0.25, 1)";
     pager.style.transform = "translateY(" + (-dir * H) + "px)";
-    setTimeout(function () {
-      animating = false;
+    runAnim(function () {
       if (dir) { cursor = shift(cursor, dir); render(); }
       else if (renderLater) render();
       else if (pager) pager.style.transition = "";
-    }, 330);
+    });
   }
 
   // A drag decides early whether it's up/down (change period) or sideways (change view)
+  // Moves and lifts are heard on the very thing the finger first touched, because finishing
+  // a slide can take that off the screen and the events would otherwise get lost.
+  var touchEl = null;
+  function listenOn(t) {
+    if (touchEl) {
+      touchEl.removeEventListener("touchmove", onMove);
+      touchEl.removeEventListener("touchend", endDrag);
+      touchEl.removeEventListener("touchcancel", onCancel);
+    }
+    touchEl = t;
+    t.addEventListener("touchmove", onMove, { passive: false });
+    t.addEventListener("touchend", endDrag);
+    t.addEventListener("touchcancel", onCancel);
+  }
   main.addEventListener("touchstart", function (e) {
+    listenOn(e.target);
+    if (finishAnim) finishAnim();
     if (animating || !pager) return;
     drag = { x: e.touches[0].clientX, y: e.touches[0].clientY, t: Date.now(), dx: 0, dy: 0, axis: null };
     pager.style.transition = "none";
   }, { passive: true });
-  main.addEventListener("touchmove", function (e) {
+  function onMove(e) {
     if (!drag || !pager) return;
     var rx = e.touches[0].clientX - drag.x, ry = e.touches[0].clientY - drag.y;
     if (!drag.axis) {
@@ -915,7 +945,7 @@
     drag.dy = Math.max(-H, Math.min(H, ry));
     pager.style.transform = "translateY(" + drag.dy + "px)";
     if (view === "year" && Math.abs(drag.dy) > 20) showScrub();
-  }, { passive: false });
+  }
 
   function startSideways(rx) {
     drag.dir = rx < 0 ? 1 : -1; // finger moving left goes towards Year
@@ -942,16 +972,14 @@
     var go = d.neu && (Math.abs(d.dx) > W * 0.25 || (v > 0.35 && Math.abs(d.dx) > 30));
     if (go) { slideSwap(pager, d.neu, d.dir, d.target, d.nc); return; }
     // not far enough: slide back
-    animating = true;
     pager.style.transition = SLIDE;
     pager.style.transform = "translateX(0)";
     if (d.neu) { d.neu.style.transition = SLIDE; d.neu.style.transform = "translateX(" + (d.dir * 100) + "%)"; }
-    setTimeout(function () {
-      animating = false;
+    runAnim(function () {
       if (d.neu && d.neu.parentNode) d.neu.parentNode.removeChild(d.neu);
       if (pager) { pager.style.transition = ""; pager.style.transform = ""; }
       if (renderLater) render();
-    }, 330);
+    });
   }
 
   function endDrag() {
@@ -970,13 +998,12 @@
     else if (d.dy > H * 0.2 || (v > 0.35 && d.dy > 30)) dir = -1;
     settle(dir);
   }
-  main.addEventListener("touchend", endDrag);
-  main.addEventListener("touchcancel", function () {
+  function onCancel() {
     if (!drag) return;
     var d = drag;
     drag = null;
     if (d.axis === "x") { d.dx = 0; endSideways(d); } else settle(0);
-  });
+  }
 
   // Mouse wheel / trackpad: one period per up/down gesture, one view per sideways gesture
   var wheelAcc = 0, wheelX = 0, wheelLock = false, wheelIdle;
