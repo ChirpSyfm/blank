@@ -1378,9 +1378,20 @@
     Array.prototype.forEach.call(page.querySelectorAll("[data-k]"), function (e) {
       before[e.dataset.k] = e.getBoundingClientRect();
     });
+    var oldAvg = page.querySelector(".avg"), avgBefore = oldAvg && oldAvg.getBoundingClientRect();
     applyDates();
     render();
     page = pager.children[1];
+    // the average card slides to its new spot
+    var newAvg = page.querySelector(".avg");
+    if (avgBefore && newAvg) {
+      var na = newAvg.getBoundingClientRect();
+      newAvg.style.transformOrigin = "0 0";
+      newAvg.animate([
+        { transform: "translate(" + (avgBefore.left - na.left) + "px," + (avgBefore.top - na.top) + "px) scale(" + (avgBefore.width / na.width) + ")" },
+        { transform: "none" }
+      ], { duration: 480, easing: "cubic-bezier(0.3, 0.8, 0.25, 1)" });
+    }
     var ease = { duration: 480, easing: "cubic-bezier(0.3, 0.8, 0.25, 1)" };
     var dots = page.querySelectorAll("[data-k]");
     if (dots.length > 100) canvasFlip(page, dots, before); // the year: hundreds of circles
@@ -1393,7 +1404,7 @@
         { transform: "none" }
       ], ease);
     });
-    Array.prototype.forEach.call(page.querySelectorAll(".num, .dow, .mini h3, .avg"), function (e) {
+    Array.prototype.forEach.call(page.querySelectorAll(".num, .dow, .mini h3"), function (e) {
       e.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 260, delay: 200, fill: "backwards" });
     });
   };
