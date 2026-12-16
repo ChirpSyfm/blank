@@ -194,6 +194,8 @@
     padding: 8px 4px 0;
   }
   .clump span { aspect-ratio: 1; border-radius: 50%; background: #383838; }
+  .flipping [data-k] { visibility: hidden; }
+  .flipcanvas { position: fixed; pointer-events: none; z-index: 20; }
   .clump span.today { box-shadow: 0 0 0 1.5px #8a8a8a; }
   .nav {
     position: relative;
@@ -1312,6 +1314,58 @@
     document.body.classList.toggle("nodates", !showDates);
     $("datesSwitch").classList.toggle("on", showDates);
   }
+  // For the year view there are too many circles for the phone to move one by one smoothly,
+  // so for half a second they're drawn on a single canvas laid over the calendar instead.
+  function canvasFlip(page, dots, before) {
+    var mr = main.getBoundingClientRect(), items = [];
+    Array.prototype.forEach.call(dots, function (e) {
+      var a = before[e.dataset.k], b = e.getBoundingClientRect();
+      if (!a || !b.width) return;
+      var cs = getComputedStyle(e), bg = cs.backgroundColor;
+      var filled = bg && bg !== "transparent" && !/rgba\(\s*0,\s*0,\s*0,\s*0\s*\)/.test(bg);
+      items.push({ a: a, b: b, fill: filled ? bg : null, stroke: cs.borderTopColor, sw: parseFloat(cs.borderTopWidth) || 0 });
+    });
+    var dpr = window.devicePixelRatio || 1;
+    var cv = document.createElement("canvas");
+    cv.className = "flipcanvas";
+    cv.width = Math.round(mr.width * dpr);
+    cv.height = Math.round(mr.height * dpr);
+    cv.style.left = mr.left + "px";
+    cv.style.top = mr.top + "px";
+    cv.style.width = mr.width + "px";
+    cv.style.height = mr.height + "px";
+    document.body.appendChild(cv);
+    page.classList.add("flipping");
+    var ctx = cv.getContext("2d");
+    ctx.scale(dpr, dpr);
+    var t0 = null, D = 480;
+    function frame(now) {
+      if (t0 == null) t0 = now;
+      var t = Math.min(1, (now - t0) / D), k = 1 - Math.pow(1 - t, 3); // eases out
+      ctx.clearRect(0, 0, mr.width, mr.height);
+      for (var i = 0; i < items.length; i++) {
+        var it = items[i], a = it.a, b = it.b;
+        var w = a.width + (b.width - a.width) * k, r = w / 2;
+        var x = a.left + (b.left - a.left) * k - mr.left + r;
+        var y = a.top + (b.top - a.top) * k - mr.top + r;
+        ctx.beginPath();
+        if (it.fill) {
+          ctx.arc(x, y, r, 0, 6.2832);
+          ctx.fillStyle = it.fill;
+          ctx.fill();
+        } else if (it.sw) {
+          ctx.arc(x, y, Math.max(0, r - it.sw / 2), 0, 6.2832);
+          ctx.lineWidth = it.sw;
+          ctx.strokeStyle = it.stroke;
+          ctx.stroke();
+        }
+      }
+      if (t < 1) requestAnimationFrame(frame);
+      else { cv.remove(); page.classList.remove("flipping"); }
+    }
+    requestAnimationFrame(frame);
+  }
+
   // Switching: every day's circle slides and resizes from where it was to where it goes, all at once.
   // Month names, day numbers and letters simply come and go (new ones fade in as the circles settle).
   $("datesToggle").onclick = function () {
@@ -1328,7 +1382,9 @@
     render();
     page = pager.children[1];
     var ease = { duration: 480, easing: "cubic-bezier(0.3, 0.8, 0.25, 1)" };
-    Array.prototype.forEach.call(page.querySelectorAll("[data-k]"), function (e) {
+    var dots = page.querySelectorAll("[data-k]");
+    if (dots.length > 100) canvasFlip(page, dots, before); // the year: hundreds of circles
+    else Array.prototype.forEach.call(dots, function (e) {
       var a = before[e.dataset.k], b = e.getBoundingClientRect();
       if (!a || !b.width || !b.height) return;
       e.style.transformOrigin = "0 0";
