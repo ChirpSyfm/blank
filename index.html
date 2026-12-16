@@ -56,11 +56,64 @@
   header { padding: 14px 16px 10px; }
   .topbar {
     display: flex;
-    justify-content: flex-end;
+    align-items: center;
     gap: 4px;
     height: 34px;
-    margin: -6px -6px 0 0;
+    margin: -6px -6px 0 -6px;
   }
+  .topbar .tname { flex: 1; text-align: center; font-size: 13px; color: var(--dim); }
+  .back {
+    width: 34px;
+    height: 34px;
+    border-radius: 17px;
+    border: 1.5px solid #5a5a5a;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    color: var(--text);
+  }
+  .back:active { background: var(--panel); }
+  .back svg { width: 18px; height: 18px; }
+  /* Home page */
+  #home { display: none; flex: 1; padding: 18px 16px; flex-direction: column; gap: 12px; }
+  body.at-home #home { display: flex; animation: fadein 0.25s ease; }
+  body.at-home .nav, body.at-home .today-btn, body.at-home .seg, body.at-home main,
+  body.at-home .back, body.at-home .tname { display: none; }
+  body.at-home .topbar { justify-content: flex-end; }
+  body:not(.at-home) main { animation: fadein 0.25s ease; }
+  @keyframes fadein { from { opacity: 0; } to { opacity: 1; } }
+  .tile {
+    display: flex;
+    align-items: center;
+    gap: 14px;
+    width: 100%;
+    padding: 20px 18px;
+    background: var(--panel);
+    border-radius: 16px;
+    text-align: left;
+  }
+  .tile:active { background: #3c3c3c; }
+  .tile .tt { flex: 1; font-size: 18px; font-weight: 600; }
+  .tile .ts { display: block; margin-top: 3px; font-size: 13px; font-weight: 400; color: var(--dim); }
+  .tile .chev { color: var(--dim); font-size: 22px; }
+  /* Goon tracker sheet */
+  .q { margin-top: 18px; }
+  .q .ql { font-size: 16px; font-weight: 600; margin-bottom: 8px; text-align: center; }
+  .yn { display: flex; gap: 10px; max-width: 360px; margin: 0 auto; }
+  .yn button {
+    flex: 1;
+    padding: 13px 0;
+    border-radius: 12px;
+    background: #2a2a2a;
+    border: 1.5px solid #4a4a4a;
+    font-size: 16px;
+    font-weight: 600;
+    color: var(--dim);
+  }
+  .yn button.sel { color: #1b1b1b; border-color: transparent; }
+  .gkey { display: flex; justify-content: center; gap: 14px; font-size: 12px; color: var(--dim); padding: 2px 0 6px; }
+  .gkey span { display: inline-flex; align-items: center; gap: 5px; }
+  .gkey i { width: 10px; height: 10px; border-radius: 50%; display: inline-block; }
   .refresh {
     width: 34px;
     height: 34px;
@@ -401,6 +454,10 @@
 <body>
 <header>
   <div class="topbar">
+    <button class="back" id="back" aria-label="Home">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M19 12H5"/><path d="M11 6l-6 6 6 6"/></svg>
+    </button>
+    <span class="tname" id="tname"></span>
     <button class="refresh" id="account" aria-label="Account">
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="8" r="4"/><path d="M4 21c0-4.4 3.6-7 8-7s8 2.6 8 7"/></svg>
     </button>
@@ -420,6 +477,10 @@
   </div>
 </header>
 <main id="main"></main>
+<div id="home">
+  <button class="tile" data-open="day"><span class="tt">My Day<span class="ts">How my day went</span></span><span class="chev">&#8250;</span></button>
+  <button class="tile" data-open="goon"><span class="tt">Goon Tracker<span class="ts">Gooned, didn't goon, porn</span></span><span class="chev">&#8250;</span></button>
+</div>
 
 <div class="scrim" id="scrim"></div>
 <div class="sheet" id="sheet">
@@ -433,6 +494,22 @@
     <div class="hint" id="hint">Write something to save</div>
   </div>
   <button class="clear" id="clear">Clear this day</button>
+</div>
+
+<div class="scrim" id="goonScrim"></div>
+<div class="sheet" id="goonSheet">
+  <h2 id="goonTitle"></h2>
+  <div class="q">
+    <div class="ql">Did you goon?</div>
+    <div class="yn" id="qGoon"><button data-v="0">No</button><button data-v="1">Yes</button></div>
+  </div>
+  <div class="q">
+    <div class="ql">Did you watch porn?</div>
+    <div class="yn" id="qPorn"><button data-v="0">No</button><button data-v="1">Yes</button></div>
+  </div>
+  <button class="save" id="goonSave" disabled>Save</button>
+  <div class="hint" id="goonHint">Answer both to save</div>
+  <button class="clear" id="goonClear">Clear this day</button>
 </div>
 
 <div class="scrim" id="acctScrim"></div>
@@ -461,28 +538,40 @@
 (function () {
   var MONTHS = ["January","February","March","April","May","June","July","August","September","October","November","December"];
   var DOW = ["Sun","Mon","Tue","Wed","Thu","Fri","Sat"];
-  var KEY = "blank.days", NOTES_KEY = "blank.notes", MIGRATED_KEY = "blank.migrated";
+  var KEY = "blank.days", NOTES_KEY = "blank.notes", MIGRATED_KEY = "blank.migrated", GOON_KEY = "blank.goon";
 
   // ---- Storage. The account (see sync.js) is the real copy; this device keeps a mirror so the app opens instantly. ----
   var ratings = {};
   try { ratings = JSON.parse(localStorage.getItem(KEY)) || {}; } catch (e) {}
   var notes = {};
   try { notes = JSON.parse(localStorage.getItem(NOTES_KEY)) || {}; } catch (e) {}
+  // Goon tracker: { "YYYY-MM-DD": { gooned: true/false, porn: true/false } }
+  var goon = {};
+  try { goon = JSON.parse(localStorage.getItem(GOON_KEY)) || {}; } catch (e) {}
   function save() {
     try {
       localStorage.setItem(KEY, JSON.stringify(ratings));
       localStorage.setItem(NOTES_KEY, JSON.stringify(notes));
+      localStorage.setItem(GOON_KEY, JSON.stringify(goon));
     } catch (e) {}
   }
 
   // Changes made before the account has loaded wait here, then go up.
-  var pending = {};
+  var pending = { days: {}, goon: {} };
   function pushDay(k) {
     var gone = ratings[k] == null;
     if (window.TrackerSync && TrackerSync.ready()) {
       if (gone) TrackerSync.remove(k); else TrackerSync.put(k, ratings[k], notes[k]);
     } else {
-      pending[k] = gone ? null : { score: ratings[k], note: notes[k] || "" };
+      pending.days[k] = gone ? null : { score: ratings[k], note: notes[k] || "" };
+    }
+  }
+  function pushGoon(k) {
+    var g = goon[k];
+    if (window.TrackerSync && TrackerSync.ready()) {
+      if (!g) TrackerSync.removeGoon(k); else TrackerSync.putGoon(k, g.gooned, g.porn);
+    } else {
+      pending.goon[k] = g ? { gooned: g.gooned, porn: g.porn } : null;
     }
   }
 
@@ -500,15 +589,24 @@
     return "hsl(" + hue.toFixed(0) + ", 92%, " + light + "%)";
   }
 
-  // ---- State ----
-  var view = "month"; // the app always opens on the current month
-  var cursor = today(); // any date inside the period being shown
+  // Goon tracker colors: green = clean day, orange = porn but didn't goon, red = gooned
+  var GOON_COLORS = { clean: color(10), porn: color(5), gooned: color(0) };
+  function goonKind(g) { return g.gooned ? "gooned" : g.porn ? "porn" : "clean"; }
+  var GOON_LABEL = { clean: "Clean", porn: "Porn", gooned: "Gooned" };
 
-  // The address keeps the page you're on (e.g. #month/2026-12-01), so a refresh lands you back there.
-  var h = location.hash.match(/^#(week|month|year)\/(\d{4})-(\d{2})-(\d{2})$/);
+  // ---- State ----
+  var screen = "home";   // "home", or the tracker being shown: "day" or "goon"
+  var tracker = "day";
+  var view = "month";
+  var cursor = today(); // any date inside the period being shown
+  var TRACKER_NAME = { day: "My Day", goon: "Goon Tracker" };
+
+  // The address keeps the page you're on (e.g. #goon/month/2026-12-01), so a refresh lands you back there.
+  var h = location.hash.match(/^#(?:(day|goon)\/)?(week|month|year)\/(\d{4})-(\d{2})-(\d{2})$/);
   if (h) {
-    view = h[1];
-    cursor = new Date(+h[2], +h[3] - 1, +h[4]);
+    screen = tracker = h[1] || "day";
+    view = h[2];
+    cursor = new Date(+h[3], +h[4] - 1, +h[5]);
   }
 
   var $ = function (id) { return document.getElementById(id); };
@@ -521,12 +619,29 @@
     return e;
   }
 
+  // The color for a day in the tracker being shown, or null if nothing is filled in
+  function fillFor(d) {
+    var k = key(d);
+    if (tracker === "goon") return goon[k] ? GOON_COLORS[goonKind(goon[k])] : null;
+    return ratings[k] == null ? null : color(ratings[k]);
+  }
   function dotFor(d) {
-    var s = ratings[key(d)];
+    var f = fillFor(d);
     var dot = el("span", "dot");
-    if (s == null) dot.classList.add("none");
-    else dot.style.background = color(s);
+    if (f == null) dot.classList.add("none");
+    else dot.style.background = f;
     return dot;
+  }
+  function goonKey() {
+    var k = el("div", "gkey");
+    ["clean", "porn", "gooned"].forEach(function (n) {
+      var sp = el("span"), i = el("i");
+      i.style.background = GOON_COLORS[n];
+      sp.appendChild(i);
+      sp.appendChild(document.createTextNode(GOON_LABEL[n]));
+      k.appendChild(sp);
+    });
+    return k;
   }
 
   function weekStart(d) { return addDays(d, -d.getDay()); }
@@ -551,6 +666,7 @@
   function monthBlock(c) {
     var y = c.getFullYear(), m = c.getMonth(), t = today();
     var block = el("section", "blk");
+    if (tracker === "goon") block.appendChild(goonKey());
     var dow = el("div", "dow");
     DOW.forEach(function (n) { dow.appendChild(el("span", null, n.charAt(0))); });
     block.appendChild(dow);
@@ -575,6 +691,7 @@
   function weekBlock(c) {
     var s = weekStart(c), t = today();
     var list = el("section", "blk week");
+    if (tracker === "goon") list.appendChild(goonKey());
     for (var i = 0; i < 7; i++) {
       var d = addDays(s, i);
       var r = el("button", "wrow");
@@ -582,7 +699,9 @@
       if (d > t) r.classList.add("future");
       r.appendChild(el("span", "wd", DOW[d.getDay()]));
       r.appendChild(el("span", "wn", MONTHS[d.getMonth()].slice(0, 3) + " " + d.getDate()));
-      var sc = ratings[key(d)];
+      var sc;
+      if (tracker === "goon") { var gg = goon[key(d)]; sc = gg ? GOON_LABEL[goonKind(gg)] : null; }
+      else sc = ratings[key(d)];
       r.appendChild(el("span", "score", sc == null ? "" : sc));
       r.appendChild(dotFor(d));
       r.onclick = openSheet.bind(null, d);
@@ -609,8 +728,8 @@
       for (var dnum = 1; dnum <= days; dnum++) {
         var d = new Date(y, m, dnum);
         var c = el("span");
-        var s = ratings[key(d)];
-        if (s != null) c.style.background = color(s);
+        var f = fillFor(d);
+        if (f != null) c.style.background = f;
         if (sameDay(d, t)) c.classList.add("today");
         g.appendChild(c);
       }
@@ -708,6 +827,7 @@
   // Mouse wheel / trackpad: one period per scroll gesture
   var wheelAcc = 0, wheelLock = false, wheelIdle;
   main.addEventListener("wheel", function (e) {
+    if (!pager) return;
     e.preventDefault();
     if (view === "year") showScrub();
     clearTimeout(wheelIdle);
@@ -776,7 +896,16 @@
 
   function render() {
     renderLater = false;
-    history.replaceState(null, "", "#" + view + "/" + key(cursor));
+    document.body.classList.toggle("at-home", screen === "home");
+    if (screen === "home") {
+      history.replaceState(null, "", "#home");
+      main.innerHTML = "";
+      pager = null;
+      return;
+    }
+    tracker = screen;
+    $("tname").textContent = TRACKER_NAME[tracker];
+    history.replaceState(null, "", "#" + tracker + "/" + view + "/" + key(cursor));
     $("title").textContent = titleFor(cursor);
     main.innerHTML = "";
     pager = null;
@@ -848,6 +977,7 @@
   text.addEventListener("input", updateSave);
 
   function openSheet(d) {
+    if (tracker === "goon") return openGoon(d);
     editing = d;
     picked = null;
     var k = key(d);
@@ -892,6 +1022,58 @@
     save();
     pushDay(k);
     closeSheet();
+    render();
+  };
+
+  // ---- Goon tracker sheet: two yes/no questions ----
+  var goonDay = null, ans = { gooned: null, porn: null };
+  function paintYN(box, val, yesBad) {
+    Array.prototype.forEach.call(box.children, function (b) {
+      var on = val != null && (b.dataset.v === "1") === val;
+      b.classList.toggle("sel", on);
+      b.style.background = on ? (val ? GOON_COLORS[yesBad] : GOON_COLORS.clean) : "";
+    });
+  }
+  function paintGoon() {
+    paintYN($("qGoon"), ans.gooned, "gooned");
+    paintYN($("qPorn"), ans.porn, "porn");
+    var ready = ans.gooned != null && ans.porn != null;
+    $("goonSave").disabled = !ready;
+    $("goonHint").textContent = ready ? "" : "Answer both to save";
+  }
+  $("qGoon").onclick = function (e) { var v = e.target.dataset.v; if (v == null) return; ans.gooned = v === "1"; paintGoon(); };
+  $("qPorn").onclick = function (e) { var v = e.target.dataset.v; if (v == null) return; ans.porn = v === "1"; paintGoon(); };
+  function openGoon(d) {
+    goonDay = d;
+    var g = goon[key(d)];
+    ans = g ? { gooned: g.gooned, porn: g.porn } : { gooned: null, porn: null };
+    $("goonTitle").textContent = DOW[d.getDay()] + ", " + MONTHS[d.getMonth()] + " " + d.getDate();
+    $("goonClear").style.display = g ? "block" : "none";
+    paintGoon();
+    $("goonScrim").classList.add("open");
+    $("goonSheet").classList.add("open");
+  }
+  function closeGoon() {
+    $("goonScrim").classList.remove("open");
+    $("goonSheet").classList.remove("open");
+  }
+  $("goonScrim").onclick = closeGoon;
+  $("goonSave").onclick = function () {
+    if (ans.gooned == null || ans.porn == null) return;
+    var k = key(goonDay);
+    goon[k] = { gooned: ans.gooned, porn: ans.porn };
+    save();
+    pushGoon(k);
+    closeGoon();
+    render();
+  };
+  $("goonClear").onclick = function () {
+    if (!confirm("Remove what you saved for this day?")) return;
+    var k = key(goonDay);
+    delete goon[k];
+    save();
+    pushGoon(k);
+    closeGoon();
     render();
   };
 
@@ -999,9 +1181,13 @@
     signedOut: function () {
       // Nothing is lost: everything is in the account. Clear this phone's copy so the next person sees nothing.
       account.email = null;
-      ratings = {}; notes = {}; pending = {};
-      try { localStorage.removeItem(KEY); localStorage.removeItem(NOTES_KEY); localStorage.removeItem(MIGRATED_KEY); } catch (e) {}
+      ratings = {}; notes = {}; goon = {}; pending = { days: {}, goon: {} };
+      try {
+        localStorage.removeItem(KEY); localStorage.removeItem(NOTES_KEY);
+        localStorage.removeItem(MIGRATED_KEY); localStorage.removeItem(GOON_KEY);
+      } catch (e) {}
       closeSheet();
+      closeGoon();
       safeRender();
       setAuthMode("signin");
       $("auth").classList.add("show");
@@ -1015,8 +1201,9 @@
       return { ratings: JSON.parse(JSON.stringify(ratings)), notes: JSON.parse(JSON.stringify(notes)) };
     },
     markMigrated: function (uid) { try { localStorage.setItem(MIGRATED_KEY, uid); } catch (e) {} },
-    takePending: function () { var p = pending; pending = {}; return p; },
+    takePending: function () { var p = pending; pending = { days: {}, goon: {} }; return p; },
     replaceAll: function (r, n) { ratings = r; notes = n; save(); safeRender(); },
+    replaceGoon: function (g) { goon = g; save(); safeRender(); },
     setSync: function (state) { account.sync = state; updateAccountSheet(); }
   };
 
@@ -1032,6 +1219,15 @@
     } else reload();
   };
   $("todayBtn").onclick = function () { cursor = today(); render(); };
+  $("back").onclick = function () { screen = "home"; render(); };
+  $("home").onclick = function (e) {
+    var t = e.target.closest("[data-open]");
+    if (!t) return;
+    screen = t.dataset.open;
+    view = "month";
+    cursor = today();
+    render();
+  };
   $("seg").onclick = function (e) {
     var v = e.target.dataset && e.target.dataset.view;
     if (!v) return;

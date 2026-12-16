@@ -1,6 +1,7 @@
 // Saves every day to the signed-in account (Firebase), so nothing is lost when the
 // app is deleted, the phone is replaced, or iOS clears the app's storage.
-// Days are stored at users/{account id}/days/{YYYY-MM-DD} = { score, note, updatedAt }.
+// Days are stored at users/{account id}/days/{YYYY-MM-DD} = { score, note, updatedAt },
+// and the goon tracker at users/{account id}/goon/{YYYY-MM-DD} = { gooned, porn, updatedAt }.
 import { firebaseConfig } from "./firebase-config.js";
 
 const App = window.TrackerApp;
@@ -35,7 +36,15 @@ async function start() {
   App.setConfigured(true);
 
   let uid = null;
-  let unsub = null;
+  let unsubs = [];
+  // Each live connection reports its own state; the account sheet shows the most important one
+  const states = {};
+  const RANK = { error: 3, saving: 2, offline: 1, saved: 0 };
+  const report = (name, st) => {
+    states[name] = st;
+    const worst = Object.values(states).sort((a, b) => RANK[b] - RANK[a])[0];
+    App.setSync(worst);
+  };
 
   const dayRef = (k) => F.doc(db, "users", uid, "days", k);
   const put = (k, score, note) =>
@@ -43,11 +52,19 @@ async function start() {
       .catch((err) => { console.error(err); App.setSync("error"); });
   const remove = (k) =>
     F.deleteDoc(dayRef(k)).catch((err) => { console.error(err); App.setSync("error"); });
+  const goonRef = (k) => F.doc(db, "users", uid, "goon", k);
+  const putGoon = (k, gooned, porn) =>
+    F.setDoc(goonRef(k), { gooned: !!gooned, porn: !!porn, updatedAt: F.serverTimestamp() })
+      .catch((err) => { console.error(err); App.setSync("error"); });
+  const removeGoon = (k) =>
+    F.deleteDoc(goonRef(k)).catch((err) => { console.error(err); App.setSync("error"); });
 
   window.TrackerSync = {
     ready: () => !!uid,
     put,
     remove,
+    putGoon,
+    removeGoon,
     signIn: (email, pw) => A.signInWithEmailAndPassword(auth, email, pw),
     signUp: (email, pw) => A.createUserWithEmailAndPassword(auth, email, pw),
     reset: (email) => A.sendPasswordResetEmail(auth, email),
@@ -59,7 +76,9 @@ async function start() {
   };
 
   A.onAuthStateChanged(auth, (user) => {
-    if (unsub) { unsub(); unsub = null; }
+    unsubs.forEach((u) => u());
+    unsubs = [];
+    Object.keys(states).forEach((k) => delete states[k]);
     if (!user) {
       uid = null;
       App.signedOut();
@@ -70,16 +89,37 @@ async function start() {
 
     // Changes made in the moment before the account loaded
     const pending = App.takePending();
-    Object.keys(pending).forEach((k) => {
-      if (pending[k] == null) remove(k);
-      else put(k, pending[k].score, pending[k].note);
+    Object.keys(pending.days).forEach((k) => {
+      const v = pending.days[k];
+      if (v == null) remove(k); else put(k, v.score, v.note);
+    });
+    Object.keys(pending.goon).forEach((k) => {
+      const v = pending.goon[k];
+      if (v == null) removeGoon(k); else putGoon(k, v.gooned, v.porn);
     });
 
     // Days saved on this phone before it had an account get added once, without overwriting the account
     const guest = App.takeGuest();
     let merged = false;
 
-    unsub = F.onSnapshot(
+    const status = (m) => (m.hasPendingWrites ? "saving" : m.fromCache ? "offline" : "saved");
+
+    unsubs.push(F.onSnapshot(
+      F.collection(db, "users", uid, "goon"),
+      { includeMetadataChanges: true },
+      (snap) => {
+        const g = {};
+        snap.forEach((d) => {
+          const v = d.data();
+          g[d.id] = { gooned: !!v.gooned, porn: !!v.porn };
+        });
+        App.replaceGoon(g);
+        report("goon", status(snap.metadata));
+      },
+      (err) => { console.error(err); report("goon", "error"); }
+    ));
+
+    unsubs.push(F.onSnapshot(
       F.collection(db, "users", uid, "days"),
       { includeMetadataChanges: true },
       (snap) => {
@@ -102,9 +142,9 @@ async function start() {
           }
         }
         App.replaceAll(r, n);
-        App.setSync(snap.metadata.hasPendingWrites ? "saving" : snap.metadata.fromCache ? "offline" : "saved");
+        report("days", status(snap.metadata));
       },
-      (err) => { console.error(err); App.setSync("error"); }
-    );
+      (err) => { console.error(err); report("days", "error"); }
+    ));
   });
 }
