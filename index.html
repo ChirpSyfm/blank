@@ -147,7 +147,54 @@
   .refresh svg { width: 20px; height: 20px; }
   .refresh.spin svg { animation: spin 0.7s linear infinite; }
   @keyframes spin { to { transform: rotate(360deg); } }
+  /* Dates on/off switch, at the right of the month/year title */
+  .dates-toggle {
+    position: absolute;
+    right: 0;
+    top: 50%;
+    transform: translateY(-40%);
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    font-size: 12px;
+    color: var(--dim);
+  }
+  .switch {
+    position: relative;
+    width: 42px;
+    height: 25px;
+    border-radius: 13px;
+    background: #4a4a4a;
+    transition: background 0.2s;
+  }
+  .switch::after {
+    content: "";
+    position: absolute;
+    top: 2px;
+    left: 2px;
+    width: 21px;
+    height: 21px;
+    border-radius: 50%;
+    background: #fff;
+    transition: transform 0.2s;
+  }
+  .switch.on { background: #8a8a8a; }
+  .switch.on::after { transform: translateX(17px); }
+  /* Dates switched off: only the circles */
+  .nodates .dow, .nodates .day .num { display: none; }
+  .nodates .month { row-gap: 2px; }
+  .nodates .day .dot { width: 24px; height: 24px; margin-top: 4px; }
+  .nodates .day.today .dot { box-shadow: 0 0 0 2px var(--bg), 0 0 0 4px #8a8a8a; }
+  .clump {
+    display: grid;
+    grid-template-columns: repeat(18, 1fr);
+    gap: 4px;
+    padding: 8px 4px 0;
+  }
+  .clump span { aspect-ratio: 1; border-radius: 50%; background: #383838; }
+  .clump span.today { box-shadow: 0 0 0 1.5px #8a8a8a; }
   .nav {
+    position: relative;
     display: flex;
     align-items: center;
     justify-content: space-between;
@@ -544,6 +591,9 @@
   </div>
   <div class="nav">
     <h1 id="title"></h1>
+    <button class="dates-toggle" id="datesToggle" aria-label="Show dates">
+      <span>Dates</span><span class="switch" id="datesSwitch"></span>
+    </button>
   </div>
   <button class="today-btn" id="todayBtn">Today</button>
   <div class="seg" id="seg">
@@ -860,12 +910,33 @@
     return list;
   }
 
+  // Dates switched off: the whole year as one block of circles, no month names. Tap a circle to open its month.
+  function clumpYear(y) {
+    var t = today(), g = el("div", "clump");
+    for (var d = new Date(y, 0, 1); d.getFullYear() === y; d = addDays(d, 1)) {
+      var c = el("span");
+      var f = fillFor(d);
+      if (f != null) c.style.background = f;
+      if (sameDay(d, t)) c.classList.add("today");
+      c.dataset.m = d.getMonth();
+      g.appendChild(c);
+    }
+    g.onclick = function (e) {
+      var m = e.target.dataset && e.target.dataset.m;
+      if (m == null) return;
+      cursor = new Date(y, +m, 1);
+      setView("month");
+    };
+    return g;
+  }
+
   function yearBlock(y) {
     var t = today();
     var block = el("section", "blk yblock");
     block.dataset.year = y;
     if (y === t.getFullYear()) block.classList.add("current");
     block.appendChild(el("h2", "yhead", y));
+    if (!showDates) { block.appendChild(clumpYear(y)); return block; }
     var wrap = el("div", "year");
     for (var m = 0; m < 12; m++) {
       var card = el("button", "mini");
@@ -1222,6 +1293,20 @@
     renderPages();
   }
   // The tracker name, period title, tabs and Today button
+  // Dates on/off, remembered on this phone
+  var showDates = localStorage.getItem("blank.dates") !== "off";
+  function applyDates() {
+    document.body.classList.toggle("nodates", !showDates);
+    $("datesSwitch").classList.toggle("on", showDates);
+  }
+  $("datesToggle").onclick = function () {
+    showDates = !showDates;
+    localStorage.setItem("blank.dates", showDates ? "on" : "off");
+    applyDates();
+    safeRender();
+  };
+  applyDates();
+
   function renderHeader() {
     tracker = screen;
     $("tname").textContent = TRACKER_NAME[tracker];
