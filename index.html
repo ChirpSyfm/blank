@@ -117,8 +117,22 @@
   .tile .tt { flex: 1; font-size: 18px; font-weight: 600; }
   .tile .ts { display: block; margin-top: 3px; font-size: 13px; font-weight: 400; color: var(--dim); }
   .tile .chev { color: var(--dim); font-size: 22px; }
-  .tile .tlock { display: none; width: 18px; height: 18px; color: var(--accent); margin-right: 2px; }
-  .tile.private .tlock { display: block; }
+  /* Private tabs: the name is blurred until you open the eye with Face ID or the password */
+  .tile .tt { transition: filter 0.3s; }
+  .tile.hidden .tt { filter: blur(9px); }
+  .tile .eye {
+    display: none;
+    width: 40px;
+    height: 40px;
+    margin: -8px 0;
+    border-radius: 20px;
+    border: 2px solid var(--accent);
+    align-items: center;
+    justify-content: center;
+    color: #fff;
+  }
+  .tile.private .eye { display: flex; }
+  .tile .eye svg { width: 20px; height: 20px; }
   .tile { -webkit-touch-callout: none; }
   /* Privacy sheet */
   .lockbody { display: flex; flex-direction: column; gap: 10px; margin-top: 6px; }
@@ -604,8 +618,8 @@
   </div>
 </header>
 <div id="home">
-  <button class="tile" data-open="day"><span class="tt">Day Tracker</span><svg class="tlock" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg><span class="chev">&#8250;</span></button>
-  <button class="tile" data-open="goon"><span class="tt">Goon Tracker</span><svg class="tlock" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg><span class="chev">&#8250;</span></button>
+  <button class="tile" data-open="day"><span class="tt">Day Tracker</span><span class="eye" role="button" aria-label="Show or hide"></span><span class="chev">&#8250;</span></button>
+  <button class="tile" data-open="goon"><span class="tt">Goon Tracker</span><span class="eye" role="button" aria-label="Show or hide"></span><span class="chev">&#8250;</span></button>
 </div>
 </div>
 
@@ -1803,7 +1817,7 @@
   }
   Array.prototype.forEach.call(document.querySelectorAll(".js-refresh"), function (b) { b.onclick = refreshApp; });
   $("todayBtn").onclick = function () { cursor = today(); render(); };
-  $("back").onclick = function () { relock(screen); screen = "home"; render(); };
+  $("back").onclick = function () { screen = "home"; render(); }; // an opened eye stays open until you close it
   function openTracker(which) {
     screen = which;
     view = "month";
@@ -1815,6 +1829,12 @@
     if (!t) return;
     if (suppressTap) { suppressTap = false; return; } // that was a long press
     var which = t.dataset.open;
+    // The eye: closing it needs nothing, opening it needs Face ID or the password
+    if (e.target.closest(".eye")) {
+      if (isLocked(which)) unlockThen(which, function () {});
+      else setUnlocked(which, false);
+      return;
+    }
     if (isLocked(which)) unlockThen(which, function () { openTracker(which); });
     else openTracker(which);
   };
@@ -1823,9 +1843,14 @@
   var locks = {};
   try { locks = JSON.parse(localStorage.getItem("blank.locks")) || {}; } catch (e) {}
   function saveLocks() { localStorage.setItem("blank.locks", JSON.stringify(locks)); showLocks(); }
+  var EYE_OPEN = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></svg>';
+  var EYE_SHUT = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 10c2.5 3 5.5 4.5 9 4.5s6.5-1.5 9-4.5"/><path d="M5.5 13.5L4 16"/><path d="M9.5 15L9 18"/><path d="M14.5 15l.5 3"/><path d="M18.5 13.5L20 16"/></svg>';
   function showLocks() {
     Array.prototype.forEach.call(document.querySelectorAll("#home [data-open]"), function (t) {
-      t.classList.toggle("private", !!locks[t.dataset.open]);
+      var w = t.dataset.open, priv = !!locks[w], shut = priv && !unlockedSet()[w];
+      t.classList.toggle("private", priv);
+      t.classList.toggle("hidden", shut);
+      t.querySelector(".eye").innerHTML = shut ? EYE_SHUT : EYE_OPEN;
     });
   }
   // Unlocked trackers stay open while you use the app (and through the refresh button)
@@ -1834,6 +1859,7 @@
     var u = unlockedSet();
     if (yes) u[which] = 1; else delete u[which];
     sessionStorage.setItem("blank.unlocked", JSON.stringify(u));
+    showLocks();
   }
   function isLocked(which) { return !!locks[which] && !unlockedSet()[which]; }
   function relock(which) { if (locks[which]) setUnlocked(which, false); }
@@ -1843,6 +1869,7 @@
     var at = +sessionStorage.getItem("blank.hiddenAt") || 0;
     if (at && Date.now() - at > 60000) {
       sessionStorage.removeItem("blank.unlocked");
+      showLocks();
       if (screen !== "home" && locks[screen]) { closeSheet(); closeGoon(); screen = "home"; render(); }
     }
   });
