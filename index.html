@@ -53,7 +53,8 @@
   }
 
   /* Header */
-  header { padding: 14px 16px 10px; }
+  /* Extra space at the top keeps the buttons clear of the soft blur iOS draws under the status bar */
+  header { padding: 28px 16px 10px; }
   .topbar {
     position: relative;
     display: flex;
@@ -67,9 +68,10 @@
   /* Which tracker you're in: the biggest text on the screen, centered on the screen */
   .topbar .tname {
     position: absolute;
-    left: 50%;
-    top: 50%;
-    transform: translate(-50%, -50%);
+    inset: 0;
+    display: flex;
+    align-items: center;
+    justify-content: center;
     font-size: min(28px, 6.8vw);
     font-weight: 800;
     letter-spacing: -0.3px;
