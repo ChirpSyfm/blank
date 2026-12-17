@@ -118,6 +118,21 @@
   .gmove { display: none; align-self: center; margin-top: 6px; padding: 5px 12px; border-radius: 12px; background: rgba(227,179,65,0.14); color: #e3b341; font-size: 13px; font-weight: 600; }
   .gmove.show { display: block; }
   .gmove u { text-decoration: underline; text-underline-offset: 2px; }
+  .settile .gear { display: flex; color: var(--dim); }
+  .settile .gear svg { width: 22px; height: 22px; }
+  .setsec { margin-top: 18px; background: var(--bg); border-radius: 16px; padding: 16px; display: flex; flex-direction: column; }
+  .setsec .sl { font-size: 17px; font-weight: 600; }
+  .setsec .sd { font-size: 14px; color: var(--dim); margin-top: 4px; line-height: 1.4; }
+  .timerow { display: flex; align-items: center; justify-content: space-between; margin-top: 16px; font-size: 16px; }
+  .timerow input {
+    font: inherit; font-size: 17px; color: var(--text); background: var(--panel);
+    border: 1.5px solid var(--accent); border-radius: 10px; padding: 7px 10px; min-width: 110px; text-align: center;
+    -webkit-appearance: none; appearance: none;
+  }
+  #remBtn { background: var(--accent); color: #fff; }
+  #remBtn.isoff { background: #3a3a3a; color: #e8e8e8; }
+  #remMsg.ok { color: #8fd19e; }
+  #remMsg.err { color: #ff8a80; }
   .devcard .grow { display: flex; align-items: center; gap: 10px; margin-top: 10px; }
   .devcard .gk { flex: 1; font-size: 14px; color: #e3b341; }
   .devcard .grm { padding: 7px 12px; border-radius: 10px; background: #3a3a3a; color: #ff8a80; font-size: 14px; font-weight: 600; }
@@ -746,6 +761,7 @@
   <button class="tile" data-open="day"><span class="tt">Day Tracker</span><span class="eye" role="button" aria-label="Show or hide"></span><span class="chev">&#8250;</span></button>
   <button class="tile" data-open="goon" hidden><span class="tt">Goon Tracker</span><span class="eye" role="button" aria-label="Show or hide"></span><span class="chev">&#8250;</span></button>
   <button class="tile" data-open="bible"><span class="tt">Bible Tracker</span><span class="eye" role="button" aria-label="Show or hide"></span><span class="chev">&#8250;</span></button>
+  <button class="tile settile" id="settingsTile"><span class="gear"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg></span><span class="tt">Settings</span><span class="chev">&#8250;</span></button>
   <div class="devpanel" id="devPanel" hidden></div>
 </div>
 </div>
@@ -852,6 +868,18 @@
   </div>
   <button class="save" id="goldSave" disabled>Make it my golden day</button>
   <button class="clear" id="goldLater">Later</button>
+</div>
+
+<div class="scrim" id="setScrim"></div>
+<div class="sheet" id="setSheet">
+  <h2>Settings</h2>
+  <div class="setsec">
+    <div class="sl">Reminders</div>
+    <div class="sd">Get a notification to rate your day, at the time you choose. If you've already rated the day, it won't bother you.</div>
+    <label class="timerow" for="remTime"><span>Remind me at</span><input type="time" id="remTime" value="21:30"></label>
+    <button class="save" id="remBtn">Turn on reminders</button>
+    <div class="hint" id="remMsg"></div>
+  </div>
 </div>
 
 <div class="scrim" id="acctScrim"></div>
@@ -2075,6 +2103,8 @@
       // Nothing is lost: everything is in the account. Clear this phone's copy so the next person sees nothing.
       account.email = null;
       checkDev(null);
+      reminder = { on: false, time: "21:30" }; try { localStorage.removeItem("blank.remind"); } catch (e) {}
+      closeSettings();
       ratings = {}; notes = {}; goon = {}; bible = {}; golden = {}; pending = { days: {}, goon: {}, bible: {}, golden: {} };
       loaded = { days: false, golden: false };
       closeGold();
@@ -2102,6 +2132,7 @@
     markMigrated: function (uid) { try { localStorage.setItem(MIGRATED_KEY, uid); } catch (e) {} },
     takePending: function () { var p = pending; pending = { days: {}, goon: {}, bible: {}, golden: {} }; return p; },
     replaceAll: function (r, n) { ratings = r; notes = n; loaded.days = true; save(); safeRender(); },
+    replaceReminder: function (r) { gotReminder(r); },
     replaceGolden: function (g) { golden = g; loaded.golden = true; save(); safeRender(); showDev(); },
     replaceGoon: function (g) { goon = g; save(); safeRender(); },
     replaceBible: function (b) { bible = b; save(); safeRender(); },
@@ -2236,6 +2267,14 @@
   }
   // Every update, newest first. "go" is what its Try button does (if it has one).
   var UPDATES = [
+    { title: "Reminders", date: "Dec 17, 2026",
+      text: "Home \u2192 Settings \u2192 Turn on reminders, and pick a time. This button shows a test notification straight away on this phone (reminders must be turned on first). Real reminders come from GitHub at the time you chose.",
+      btn: "Show a test notification", go: function (msg) {
+        if (!pushSupported() || Notification.permission !== "granted") { msg("Turn on reminders in Settings first."); return; }
+        navigator.serviceWorker.ready.then(function (reg) {
+          return reg.showNotification("The Tracker", { body: "This is a test reminder. It works!", icon: "icon-192.png", data: { url: "./" } });
+        }).catch(function () { msg("Couldn't show the notification."); });
+      } },
     { title: "Move your golden day", date: "Dec 17, 2026",
       text: "Tap your golden day in Day Tracker, then \u201cMove it to another day\u201d to pick a different day of that year. To try it now, make a test golden day with \u201cShow the pop-up\u201d below, then tap that gold day." },
     { title: "Golden day", date: "Dec 17, 2026",
@@ -2326,6 +2365,107 @@
     try { localStorage.setItem("blank.dev", devOn ? "on" : "off"); } catch (e) {}
     showDev();
   };
+
+  // ---- Settings: reminders (web push notifications at a time you choose) ----
+  // The phone gives a "subscription" (an address notifications can be sent to). It's saved in your account
+  // with the time and time zone. Every few minutes a small job on GitHub (.github/reminders/send.mjs)
+  // checks who is due and sends the notification. The public key below pairs with a secret key kept on GitHub.
+  var VAPID_PUBLIC = "BDnTn3pQVfKoExQn2p2xBk_8rxP6ROo1b4ARTLTXg1sFP4MHr8oo-VV8eC-wfwuiZWdnOumgEY5gin-rtWTdspk";
+  var reminder = { on: false, time: "21:30" };
+  try { var rs = JSON.parse(localStorage.getItem("blank.remind")); if (rs) reminder = rs; } catch (e) {}
+  function saveRemLocal() { try { localStorage.setItem("blank.remind", JSON.stringify(reminder)); } catch (e) {} }
+  function prettyTime(t) {
+    var p = t.split(":"), h = +p[0], m = p[1];
+    return (h % 12 || 12) + ":" + m + " " + (h < 12 ? "AM" : "PM");
+  }
+  function remMsg(text, kind) { var m = $("remMsg"); m.textContent = text || ""; m.className = "hint" + (kind ? " " + kind : ""); }
+  function showReminder() {
+    $("remTime").value = reminder.time || "21:30";
+    var b = $("remBtn");
+    b.textContent = reminder.on ? "Turn off reminders" : "Turn on reminders";
+    b.classList.toggle("isoff", !!reminder.on);
+    if (reminder.on) remMsg("Reminders are on: every day at " + prettyTime(reminder.time) + ".", "ok");
+  }
+  function pushSupported() { return "serviceWorker" in navigator && "PushManager" in window && "Notification" in window; }
+  function b64url(str) {
+    var pad = "=".repeat((4 - str.length % 4) % 4), raw = atob((str + pad).replace(/-/g, "+").replace(/_/g, "/"));
+    return Uint8Array.from(raw, function (c) { return c.charCodeAt(0); });
+  }
+  function getSub() {
+    return navigator.serviceWorker.ready.then(function (reg) {
+      return reg.pushManager.getSubscription().then(function (sub) {
+        return sub || reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: b64url(VAPID_PUBLIC) });
+      });
+    });
+  }
+  function tz() { try { return Intl.DateTimeFormat().resolvedOptions().timeZone || "UTC"; } catch (e) { return "UTC"; } }
+  function syncReady() { return window.TrackerSync && TrackerSync.ready() && TrackerSync.saveReminder; }
+  function openSettings() {
+    remMsg("");
+    showReminder();
+    $("setScrim").classList.add("open");
+    $("setSheet").classList.add("open");
+  }
+  function closeSettings() {
+    $("remTime").blur();
+    $("setScrim").classList.remove("open");
+    $("setSheet").classList.remove("open");
+  }
+  $("settingsTile").onclick = openSettings;
+  $("setScrim").onclick = closeSettings;
+  $("remBtn").onclick = function () {
+    if (!syncReady()) { remMsg("Sign in to your account first, so your reminder can be saved.", "err"); return; }
+    if (reminder.on) {
+      reminder.on = false; saveRemLocal();
+      TrackerSync.saveReminder({ on: false });
+      showReminder();
+      remMsg("Reminders are off.");
+      return;
+    }
+    if (!pushSupported()) {
+      var ios = /iP(hone|ad|od)/.test(navigator.userAgent);
+      remMsg(ios && !navigator.standalone
+        ? "Open The Tracker from its Home Screen icon (not Safari), then try again."
+        : "This phone can't get reminders from The Tracker. iPhones need iOS 16.4 or newer.", "err");
+      return;
+    }
+    remMsg("Asking your phone…");
+    // Ask right away, straight from the tap (iPhones only allow it then)
+    Notification.requestPermission().then(function (perm) {
+      if (perm !== "granted") {
+        remMsg("Notifications are blocked. Turn them on in the iPhone's Settings → Notifications → The Tracker, then try again.", "err");
+        return;
+      }
+      return getSub().then(function (sub) {
+        reminder = { on: true, time: $("remTime").value || "21:30" };
+        saveRemLocal();
+        TrackerSync.saveReminder({ on: true, time: reminder.time, tz: tz(), sub: JSON.parse(JSON.stringify(sub)) });
+        showReminder();
+      });
+    }).catch(function (err) {
+      console.error(err);
+      remMsg("Something went wrong turning on reminders. Try again in a moment.", "err");
+    });
+  };
+  $("remTime").addEventListener("change", function () {
+    if (!this.value) return;
+    reminder.time = this.value; saveRemLocal();
+    if (reminder.on && syncReady()) TrackerSync.saveReminder({ time: reminder.time, tz: tz() });
+    showReminder();
+  });
+  // From your account (sync.js). If reminders are on but this phone's address is missing or changed, refresh it.
+  function gotReminder(r) {
+    if (!r) return;
+    reminder = { on: !!r.on, time: r.time || "21:30" };
+    saveRemLocal();
+    if ($("setSheet").classList.contains("open")) showReminder();
+    if (r.on && pushSupported() && Notification.permission === "granted") {
+      getSub().then(function (sub) {
+        var j = JSON.parse(JSON.stringify(sub));
+        if (!r.sub || r.sub.endpoint !== j.endpoint || r.tz !== tz()) TrackerSync.saveReminder({ sub: j, tz: tz() });
+      }).catch(function () {});
+    }
+  }
 
   // ---- Hidden way into the Goon Tracker (it has no tab on Home) ----
   // Strict: exactly 2 taps bottom-left, 2 taps bottom-right, 1 tap bottom-left. Nothing more, nothing less.

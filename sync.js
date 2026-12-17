@@ -76,7 +76,14 @@ async function start() {
     F.deleteDoc(F.doc(db, "users", uid, "golden", String(y)))
       .catch((err) => { console.error(err); App.setSync("error"); });
 
+  // Reminder settings: users/{account id}/settings/reminders = { on, time, tz, sub, lastSent }
+  const remRef = () => F.doc(db, "users", uid, "settings", "reminders");
+  const saveReminder = (data) =>
+    F.setDoc(remRef(), { ...data, updatedAt: F.serverTimestamp() }, { merge: true })
+      .catch((err) => { console.error(err); App.setSync("error"); });
+
   window.TrackerSync = {
+    saveReminder,
     putGolden,
     removeGolden,
     ready: () => !!uid,
@@ -144,6 +151,12 @@ async function start() {
         report("goon", status(snap.metadata));
       },
       (err) => { console.error(err); report("goon", "error"); }
+    ));
+
+    unsubs.push(F.onSnapshot(
+      remRef(),
+      (snap) => { if (App.replaceReminder) App.replaceReminder(snap.exists() ? snap.data() : null); },
+      (err) => console.error(err)
     ));
 
     unsubs.push(F.onSnapshot(
