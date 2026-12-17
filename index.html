@@ -2034,29 +2034,41 @@
   };
 
   // ---- Hidden way into the Goon Tracker (it has no tab on Home) ----
-  // Double tap the bottom-left corner, double tap the bottom-right corner, then single tap bottom-left.
-  // Each corner is the bottom quarter of the screen and half its width; each step within 3 seconds.
-  var secret = { zone: null, at: 0, step: 0, stepAt: 0 };
+  // Strict: exactly 2 taps bottom-left, 2 taps bottom-right, 1 tap bottom-left. Nothing more, nothing less.
+  // Each corner is the bottom quarter of the screen and half its width.
+  // The two taps of a pair are within 0.4 s of each other; the next step comes within 3 s.
+  // Any wrong tap (an extra tap, the wrong side, or a tap higher up) spoils the try: it starts over
+  // only after the screen has been left alone for 1.5 s. The last tap must stay a single tap:
+  // a 6th tap right after it also spoils it.
+  var SECRET = ["L", "L", "R", "R", "L"];
+  var secret = { taps: [], last: 0, spoiled: false, timer: null };
+  function spoilSecret(now) {
+    secret.taps = []; secret.spoiled = true; secret.last = now;
+    clearTimeout(secret.timer); secret.timer = null;
+  }
   $("homeView").addEventListener("pointerup", function (e) {
     if (screen !== "home") return;
     var W = window.innerWidth, H = window.innerHeight, now = Date.now();
-    if (e.clientY < H * 0.75) { secret.zone = null; secret.step = 0; return; }
+    var gap = now - secret.last;
+    if (secret.spoiled && gap > 1500) secret.spoiled = false;  // calm again: a fresh try may start
+    if (secret.spoiled) { secret.last = now; return; }        // still tapping after a mistake
+    if (e.clientY < H * 0.75) { spoilSecret(now); return; }
     var zone = e.clientX < W / 2 ? "L" : "R";
-    if (secret.step && now - secret.stepAt > 3000) secret.step = 0;
-    // last step: one tap on the left after the two double taps
-    if (secret.step === 2 && zone === "L") {
-      secret.step = 0;
-      secret.zone = null;
-      openTracker("goon"); // the maneuver is the password: no Face ID
-      return;
+    var n = secret.taps.length;
+    if (n && gap > 3000) { secret.taps = []; n = 0; }           // too slow: this tap starts over
+    // A tap that finishes a pair must come quickly (0.4 s); a tap that starts the next step must not
+    // come that quickly after the pair ended (otherwise it's an extra tap, like a triple tap)
+    var ok = SECRET[n] === zone && !secret.timer &&
+      (n === 0 || (n === 1 || n === 3 ? gap < 400 : gap >= 400 && gap <= 3000));
+    if (!ok) { spoilSecret(now); return; }
+    secret.taps.push(zone); secret.last = now;
+    if (secret.taps.length === SECRET.length) {
+      // wait a moment to make sure the last tap was a single tap
+      secret.timer = setTimeout(function () {
+        secret.timer = null; secret.taps = [];
+        if (screen === "home") openTracker("goon"); // the maneuver is the password: no Face ID
+      }, 450);
     }
-    var dbl = secret.zone === zone && now - secret.at < 400;
-    secret.zone = dbl ? null : zone; // a third tap starts a new pair
-    secret.at = now;
-    if (!dbl) return;
-    if (zone === "L") { secret.step = 1; secret.stepAt = now; }
-    else if (secret.step === 1) { secret.step = 2; secret.stepAt = now; }
-    else secret.step = 0;
   });
 
   // ---- Private trackers: hold a tab on Home to make it private (Face ID or a password) ----

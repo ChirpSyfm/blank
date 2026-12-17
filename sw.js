@@ -1,5 +1,5 @@
 // Caches the app so it opens instantly and works offline.
-const CACHE = "blank-v36";
+const CACHE = "blank-v37";
 const FILES = ["./", "index.html", "sync.js", "firebase-config.js", "manifest.webmanifest", "icon-180.png", "icon-192.png", "icon-512.png"];
 
 self.addEventListener("install", (e) => {
