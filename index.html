@@ -115,6 +115,9 @@
   .devcard .dgo { margin-top: 10px; padding: 9px 14px; border-radius: 10px; background: var(--accent); color: #fff; font-size: 14px; font-weight: 600; }
   .devcard .dmsg { font-size: 13px; color: #ff8a80; margin-top: 8px; }
   .devcard .dmsg:empty { display: none; }
+  .gmove { display: none; align-self: center; margin-top: 6px; padding: 5px 12px; border-radius: 12px; background: rgba(227,179,65,0.14); color: #e3b341; font-size: 13px; font-weight: 600; }
+  .gmove.show { display: block; }
+  .gmove u { text-decoration: underline; text-underline-offset: 2px; }
   .devcard .grow { display: flex; align-items: center; gap: 10px; margin-top: 10px; }
   .devcard .gk { flex: 1; font-size: 14px; color: #e3b341; }
   .devcard .grm { padding: 7px 12px; border-radius: 10px; background: #3a3a3a; color: #ff8a80; font-size: 14px; font-weight: 600; }
@@ -775,6 +778,7 @@
 <div class="scrim" id="scrim"></div>
 <div class="sheet" id="sheet">
   <h2 id="sheetTitle"></h2>
+  <button class="gmove" id="goldMove" type="button">&#9733; Your golden day &middot; <u>Move it to another day</u></button>
   <p>How did the day go?</p>
   <div class="scores" id="scores"></div>
   <div class="note" id="note">
@@ -1808,6 +1812,7 @@
     Array.prototype.forEach.call(scoresBox.children, function (b) { b.classList.remove("sel"); });
     if (ratings[k] != null) pick(ratings[k]);
     $("clear").style.display = ratings[k] == null ? "none" : "block";
+    $("goldMove").classList.toggle("show", isGolden(k));
     updateSave();
     $("scrim").classList.add("open");
     $("sheet").classList.add("open");
@@ -2223,6 +2228,8 @@
   }
   // Every update, newest first. "go" is what its Try button does (if it has one).
   var UPDATES = [
+    { title: "Move your golden day", date: "Dec 17, 2026",
+      text: "Tap your golden day in Day Tracker, then \u201cMove it to another day\u201d to pick a different day of that year. To try it now, make a test golden day with \u201cShow the pop-up\u201d below, then tap that gold day." },
     { title: "Golden day", date: "Dec 17, 2026",
       text: "After a year ends, Day Tracker asks which top-rated day was your favorite. This test uses this year's days so far. Your pick turns gold until you refresh, and nothing is saved.",
       btn: "Show the pop-up", go: function (msg) {
@@ -2263,6 +2270,20 @@
     });
     panel.appendChild(goldenCard());
   }
+  // Take a golden day back and open the pop-up again for that year, to put it on another day
+  function giveBackGolden(y, test) {
+    if (test) delete testGolden[y];
+    else { delete golden[y]; save(); pushGolden(y); }
+    showDev();
+    safeRender();
+    setTimeout(function () { openGold(y, test); }, 350);
+  }
+  $("goldMove").onclick = function () {
+    var k = key(editing), y = k.slice(0, 4), test = golden[y] !== k;
+    if (!confirm("Move your golden day for " + y + " to another day?")) return;
+    closeSheet();
+    giveBackGolden(y, test);
+  };
   // Dev mode: your golden days, each with a Remove button. Removing one gives it back:
   // the pop-up opens right away so you can put it on another day of that year.
   function prettyDate(k) {
@@ -2283,11 +2304,8 @@
       var b = el("button", "grm", "Remove");
       b.onclick = function () {
         if (!r.test && !confirm("Remove your golden day for " + r.y + "? You'll get it back to put on another day.")) return;
-        if (r.test) delete testGolden[r.y];
-        else { delete golden[r.y]; save(); pushGolden(r.y); }
-        showDev();
         openTracker("day");
-        setTimeout(function () { openGold(r.y, r.test); }, 450);
+        giveBackGolden(r.y, r.test);
       };
       row.appendChild(b);
       c.appendChild(row);
