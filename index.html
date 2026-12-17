@@ -663,6 +663,44 @@
     color: var(--dim);
     padding: 8px 16px;
   }
+  /* Golden day pop-up (once a year, after the year is over) */
+  .goldpop {
+    position: fixed; left: 50%; top: 50%; z-index: 40;
+    width: min(360px, calc(100% - 32px));
+    max-height: calc(100% - env(safe-area-inset-top) - env(safe-area-inset-bottom) - 40px);
+    overflow-y: auto;
+    background: #2a2a2a; border-radius: 22px;
+    padding: 22px 18px 14px;
+    display: flex; flex-direction: column;
+    transform: translate(-50%, -50%) scale(0.85); opacity: 0; pointer-events: none;
+    transition: transform 0.25s ease, opacity 0.2s;
+    box-shadow: 0 0 0 1.5px rgba(227,179,65,0.35);
+  }
+  .dot.golden { box-shadow: 0 0 0 2px var(--bg), 0 0 0 3.5px #e3b341; }
+  .wrow .dot.golden { box-shadow: 0 0 0 2.5px var(--panel), 0 0 0 4.5px #e3b341; }
+  .goldpop.open { transform: translate(-50%, -50%) scale(1); opacity: 1; pointer-events: auto; }
+  #goldScrim { z-index: 39; }
+  .goldpop .gstar { font-size: 40px; line-height: 1; text-align: center; color: #e3b341; }
+  .goldpop h2 { margin: 8px 0 0; font-size: 20px; font-weight: 700; text-align: center; }
+  .goldpop p { margin: 6px 0 4px; font-size: 15px; color: var(--text); text-align: center; }
+  .goldpop .glevel { font-size: 13px; color: var(--dim); text-align: center; margin-bottom: 14px; }
+  .gdays { display: flex; flex-wrap: wrap; justify-content: center; gap: 12px; padding: 4px; }
+  .gdays button { width: 40px; height: 40px; border-radius: 50%; }
+  .gdays button.sel { box-shadow: 0 0 0 3px #2a2a2a, 0 0 0 5.5px #e3b341; }
+  .gdesc {
+    position: relative; display: none; margin-top: 16px;
+    background: var(--bg); border-radius: 14px; padding: 12px 40px 12px 14px;
+  }
+  .gdesc.show { display: block; }
+  .gdesc .gdate { font-size: 15px; font-weight: 600; }
+  .gdesc .gnote { font-size: 14px; line-height: 1.4; color: #cfcfcf; margin-top: 6px; white-space: pre-wrap; word-break: break-word; }
+  .gdesc .gnote:empty { display: none; }
+  .gdesc .gx {
+    position: absolute; top: 8px; right: 8px; width: 28px; height: 28px; border-radius: 50%;
+    background: #3a3a3a; color: var(--text); font-size: 18px; line-height: 28px; text-align: center;
+  }
+  .goldpop .save { margin-top: 18px; }
+  .goldpop .save:not(:disabled) { background: #e3b341; color: #1b1b1b; }
 </style>
 </head>
 <body>
@@ -770,6 +808,22 @@
   <div class="lockbody" id="lockBody"></div>
 </div>
 
+<div class="scrim" id="goldScrim"></div>
+<div class="goldpop" id="goldPop" role="dialog" aria-modal="true">
+  <div class="gstar">&#9733;</div>
+  <h2>You have earned 1 golden day!</h2>
+  <p id="goldAsk"></p>
+  <div class="glevel" id="goldLevel"></div>
+  <div class="gdays" id="goldDays"></div>
+  <div class="gdesc" id="goldDesc">
+    <button class="gx" id="goldX" aria-label="Close">&times;</button>
+    <div class="gdate" id="goldDate"></div>
+    <div class="gnote" id="goldNote"></div>
+  </div>
+  <button class="save" id="goldSave" disabled>Make it my golden day</button>
+  <button class="clear" id="goldLater">Later</button>
+</div>
+
 <div class="scrim" id="acctScrim"></div>
 <div class="sheet" id="acctSheet">
   <h2>Account</h2>
@@ -809,8 +863,15 @@
   // Bible tracker: { "YYYY-MM-DD": { prayers: number, read: "what you read" } }
   var bible = {};
   try { bible = JSON.parse(localStorage.getItem(BIBLE_KEY)) || {}; } catch (e) {}
+  // Golden days: one favorite day per finished year, { "2026": "2026-12-05" }
+  var GOLDEN_KEY = "blank.golden";
+  var golden = {};
+  try { golden = JSON.parse(localStorage.getItem(GOLDEN_KEY)) || {}; } catch (e) {}
+  var GOLD = "#e3b341";
+  function isGolden(k) { return golden[k.slice(0, 4)] === k; }
   function save() {
     try {
+      localStorage.setItem(GOLDEN_KEY, JSON.stringify(golden));
       localStorage.setItem(KEY, JSON.stringify(ratings));
       localStorage.setItem(NOTES_KEY, JSON.stringify(notes));
       localStorage.setItem(GOON_KEY, JSON.stringify(goon));
@@ -819,7 +880,11 @@
   }
 
   // Changes made before the account has loaded wait here, then go up.
-  var pending = { days: {}, goon: {}, bible: {} };
+  var pending = { days: {}, goon: {}, bible: {}, golden: {} };
+  function pushGolden(y) {
+    if (window.TrackerSync && TrackerSync.ready() && TrackerSync.putGolden) TrackerSync.putGolden(y, golden[y]);
+    else pending.golden[y] = golden[y];
+  }
   function pushBible(k) {
     var b = bible[k];
     if (window.TrackerSync && TrackerSync.ready() && TrackerSync.putBible) {
@@ -925,6 +990,7 @@
     // Bible: no prayers = red, 10 or more = full green, the same colors as the Day Tracker
     if (tracker === "bible") return bible[k] ? color(Math.min(10, bible[k].prayers)) : null;
     if (ratings[k] == null) return null;
+    if (isGolden(k)) return GOLD;
     return ratings[k] === BLANK ? BLANK_COLOR : color(ratings[k]);
   }
   // Goon Tracker: did you watch something that day? (shown as a small red dot)
@@ -936,6 +1002,7 @@
     if (f == null) dot.classList.add("none");
     else dot.style.background = f;
     if (watchedOn(d)) dot.classList.add("watched");
+    if (tracker === "day" && isGolden(key(d))) dot.classList.add("golden");
     return dot;
   }
   function goonKey() {
@@ -1085,7 +1152,7 @@
       var sc;
       if (tracker === "goon") { var gg = goon[key(d)]; sc = gg ? GOON_LABEL[goonKind(gg)] + (gg.porn ? ", watched" : "") : null; }
       else if (tracker === "bible") { var bb = bible[key(d)]; sc = bb ? bb.prayers + (bb.prayers === 1 ? " prayer" : " prayers") : null; }
-      else { sc = ratings[key(d)]; if (sc === BLANK) sc = null; }
+      else { sc = ratings[key(d)]; if (sc === BLANK) sc = null; else if (sc != null && isGolden(key(d))) sc = "\u2605 " + sc; }
       r.appendChild(el("span", "score", sc == null ? "" : sc));
       r.appendChild(dotFor(d));
       r.onclick = openSheet.bind(null, d);
@@ -1479,6 +1546,7 @@
     pager = null;
     main.classList.add("paged");
     renderPages();
+    if (screen === "day") setTimeout(maybeGolden, 400);
   }
   // The tracker name, period title, tabs and Today button
   // Dates on/off, remembered on this phone
@@ -1711,7 +1779,7 @@
     editing = d;
     picked = null;
     var k = key(d);
-    $("sheetTitle").textContent = DOW[d.getDay()] + ", " + MONTHS[d.getMonth()] + " " + d.getDate();
+    $("sheetTitle").textContent = DOW[d.getDay()] + ", " + MONTHS[d.getMonth()] + " " + d.getDate() + (isGolden(k) ? "  \u2605" : "");
     text.value = startText = notes[k] || "";
     $("note").classList.remove("show", "isblank");
     Array.prototype.forEach.call(scoresBox.children, function (b) { b.classList.remove("sel"); });
@@ -1969,10 +2037,13 @@
     signedOut: function () {
       // Nothing is lost: everything is in the account. Clear this phone's copy so the next person sees nothing.
       account.email = null;
-      ratings = {}; notes = {}; goon = {}; bible = {}; pending = { days: {}, goon: {}, bible: {} };
+      ratings = {}; notes = {}; goon = {}; bible = {}; golden = {}; pending = { days: {}, goon: {}, bible: {}, golden: {} };
+      loaded = { days: false, golden: false };
+      closeGold();
       try {
         localStorage.removeItem(KEY); localStorage.removeItem(NOTES_KEY);
         localStorage.removeItem(MIGRATED_KEY); localStorage.removeItem(GOON_KEY); localStorage.removeItem(BIBLE_KEY);
+        localStorage.removeItem(GOLDEN_KEY);
         localStorage.removeItem("blank.locks"); // signing back in to your account is how a forgotten lock is removed
       } catch (e) {}
       closeSheet();
@@ -1991,8 +2062,9 @@
       return { ratings: JSON.parse(JSON.stringify(ratings)), notes: JSON.parse(JSON.stringify(notes)) };
     },
     markMigrated: function (uid) { try { localStorage.setItem(MIGRATED_KEY, uid); } catch (e) {} },
-    takePending: function () { var p = pending; pending = { days: {}, goon: {}, bible: {} }; return p; },
-    replaceAll: function (r, n) { ratings = r; notes = n; save(); safeRender(); },
+    takePending: function () { var p = pending; pending = { days: {}, goon: {}, bible: {}, golden: {} }; return p; },
+    replaceAll: function (r, n) { ratings = r; notes = n; loaded.days = true; save(); safeRender(); },
+    replaceGolden: function (g) { golden = g; loaded.golden = true; save(); safeRender(); },
     replaceGoon: function (g) { goon = g; save(); safeRender(); },
     replaceBible: function (b) { bible = b; save(); safeRender(); },
     setSync: function (state) { account.sync = state; updateAccountSheet(); }
@@ -2013,6 +2085,7 @@
   $("todayBtn").onclick = function () { cursor = today(); render(); };
   $("back").onclick = function () { screen = "home"; render(); }; // an opened eye stays open until you close it
   function openTracker(which) {
+    if (which === "day") goldSnoozed = false; // "Later" lasts until you next come into the Day Tracker
     screen = which;
     view = "month";
     cursor = today();
@@ -2032,6 +2105,78 @@
     if (isLocked(which)) unlockThen(which, function () { openTracker(which); });
     else openTracker(which);
   };
+
+  // ---- Golden day: once a year is over (and its Dec 31 is filled in), pick your favorite day of it ----
+  var loaded = { days: false, golden: false };
+  var goldYear = null, goldPick = null, goldSnoozed = false;
+  var FULL_DOW = ["Sunday","Monday","Tuesday","Wednesday","Thursday","Friday","Saturday"];
+  function goldYearDue() {
+    var now = today().getFullYear();
+    var years = {};
+    Object.keys(ratings).forEach(function (k) { if (ratings[k] !== BLANK) years[k.slice(0, 4)] = true; });
+    return Object.keys(years).sort().filter(function (y) {
+      return +y < now && !golden[y] && ratings[y + "-12-31"] != null;
+    })[0] || null;
+  }
+  function anyOpen() {
+    return !!document.querySelector(".sheet.open, .goldpop.open") || $("auth").classList.contains("show");
+  }
+  function maybeGolden() {
+    if (screen !== "day" || goldSnoozed || anyOpen()) return;
+    // Wait for the account to load, so it never asks again for a year you already picked
+    if (account.configured !== false && !(loaded.days && loaded.golden)) return;
+    var y = goldYearDue();
+    if (y) openGold(y);
+  }
+  function openGold(y) {
+    goldYear = y; goldPick = null;
+    var keys = Object.keys(ratings).filter(function (k) { return k.slice(0, 4) === y && ratings[k] !== BLANK; }).sort();
+    var top = Math.max.apply(null, keys.map(function (k) { return ratings[k]; }));
+    keys = keys.filter(function (k) { return ratings[k] === top; });
+    $("goldAsk").textContent = "Which day of " + y + " was your favorite?";
+    $("goldLevel").textContent = keys.length === 1
+      ? "Your only " + top + "/10 day. Tap it to see it."
+      : "Your " + keys.length + " days rated " + top + "/10. Tap one to see it, then pick one.";
+    var box = $("goldDays");
+    box.innerHTML = "";
+    keys.forEach(function (k) {
+      var b = el("button");
+      b.style.background = color(top);
+      b.dataset.k = k;
+      b.setAttribute("aria-label", k);
+      box.appendChild(b);
+    });
+    $("goldDesc").classList.remove("show");
+    $("goldSave").disabled = true;
+    $("goldScrim").classList.add("open");
+    $("goldPop").classList.add("open");
+    $("goldPop").scrollTop = 0;
+  }
+  function closeGold() {
+    $("goldScrim").classList.remove("open");
+    $("goldPop").classList.remove("open");
+  }
+  $("goldDays").onclick = function (e) {
+    var b = e.target.closest("button");
+    if (!b) return;
+    goldPick = b.dataset.k;
+    Array.prototype.forEach.call(this.children, function (c) { c.classList.toggle("sel", c === b); });
+    var p = goldPick.split("-"), d = new Date(+p[0], +p[1] - 1, +p[2]);
+    $("goldDate").textContent = FULL_DOW[d.getDay()] + ", " + MONTHS[d.getMonth()] + " " + d.getDate();
+    $("goldNote").textContent = notes[goldPick] || "";
+    $("goldDesc").classList.add("show");
+    $("goldSave").disabled = false;
+  };
+  $("goldX").onclick = function () { $("goldDesc").classList.remove("show"); };
+  $("goldSave").onclick = function () {
+    if (!goldPick || !goldYear) return;
+    golden[goldYear] = goldPick;
+    save();
+    pushGolden(goldYear);
+    closeGold();
+    safeRender();
+  };
+  $("goldLater").onclick = function () { goldSnoozed = true; closeGold(); };
 
   // ---- Hidden way into the Goon Tracker (it has no tab on Home) ----
   // Strict: exactly 2 taps bottom-left, 2 taps bottom-right, 1 tap bottom-left. Nothing more, nothing less.
