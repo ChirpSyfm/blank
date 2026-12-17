@@ -696,6 +696,12 @@
     transition: transform 0.25s ease, opacity 0.2s;
     box-shadow: 0 0 0 1.5px rgba(227,179,65,0.35);
   }
+  /* Golden day shine: a thick and a thin white line across the gold, going diagonally (still, not animated) */
+  .golden {
+    background-image: linear-gradient(135deg,
+      transparent 0 30%, rgba(255,255,255,0.7) 30% 41%, transparent 41% 50%,
+      rgba(255,255,255,0.55) 50% 54%, transparent 54%) !important;
+  }
   .dot.golden { box-shadow: 0 0 0 2px var(--bg), 0 0 0 3.5px #e3b341; }
   .wrow .dot.golden { box-shadow: 0 0 0 2.5px var(--panel), 0 0 0 4.5px #e3b341; }
   .goldpop.open { transform: translate(-50%, -50%) scale(1); opacity: 1; pointer-events: auto; }
@@ -1197,6 +1203,7 @@
       var f = fillFor(d);
       if (f != null) c.style.background = f;
       if (watchedOn(d)) c.classList.add("watched");
+      if (tracker === "day" && isGolden(key(d))) c.classList.add("golden");
       if (sameDay(d, t)) c.classList.add("today");
       c.dataset.m = d.getMonth();
       g.appendChild(c);
@@ -1233,6 +1240,7 @@
         var f = fillFor(d);
         if (f != null) c.style.background = f;
       if (watchedOn(d)) c.classList.add("watched");
+      if (tracker === "day" && isGolden(key(d))) c.classList.add("golden");
         if (sameDay(d, t)) c.classList.add("today");
         g.appendChild(c);
       }
