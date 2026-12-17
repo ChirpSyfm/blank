@@ -229,6 +229,14 @@
   .gkey { display: flex; justify-content: center; gap: 14px; font-size: 12px; color: var(--dim); padding: 2px 0 6px; }
   .gkey span { display: inline-flex; align-items: center; gap: 5px; }
   .gkey i { width: 10px; height: 10px; border-radius: 50%; display: inline-block; }
+  .gkey i.wkey { width: 7px; height: 7px; background: #e0453f !important; }
+  /* Goon Tracker: a small red dot at the top right of the circle on days you watched something */
+  .dot.watched, .mgrid span.watched, .clump span.watched { position: relative; }
+  .dot.watched::after, .mgrid span.watched::after, .clump span.watched::after {
+    content: ""; position: absolute; top: -12%; right: -12%;
+    width: 42%; height: auto; aspect-ratio: 1; min-width: 5px; border-radius: 50%;
+    background: #e0453f; box-shadow: 0 0 0 1.5px var(--bg);
+  }
   .refresh {
     width: 34px;
     height: 34px;
@@ -537,6 +545,7 @@
   }
   .mgrid span.blank { background: transparent; }
   .mgrid span.today { box-shadow: 0 0 0 1.5px #8a8a8a; }
+  .mgrid span.watched::after { width: 5px; height: 5px; min-width: 0; top: -1.5px; right: -1.5px; box-shadow: 0 0 0 1px var(--bg); }
 
   /* Rating sheet */
   .scrim {
@@ -869,19 +878,20 @@
     return DAY_STOPS[DAY_STOPS.length - 1][1];
   }
   function color(score) { return "rgb(" + dayRGB(score).join(",") + ")"; }
+  var WATCH_RED = "#e0453f"; // the Goon Tracker's little "watched" dot
   // White or near-black writing, whichever reads better on that color
   function inkFor(score) {
     var c = dayRGB(score), lum = (0.299 * c[0] + 0.587 * c[1] + 0.114 * c[2]) / 255;
     return lum > 0.55 ? "#1b1b1b" : "#fff";
   }
 
-  // Goon tracker colors: green = clean day, orange = gooned without porn, red = watched porn.
-  // Porn always wins: any day with porn is red, whether or not you gooned.
+  // Goon tracker colors: green = didn't goon, orange = gooned.
+  // Watching something adds a small red dot at the top right of the circle, either way.
   // Same green, orange and red as the Day Tracker (its 10, 5 and 0)
   var GOON_SCORE = { clean: 10, gooned: 5, porn: 0 };
   var GOON_COLORS = { clean: color(10), gooned: color(5), porn: color(0) };
-  function goonKind(g) { return g.porn ? "porn" : g.gooned ? "gooned" : "clean"; }
-  var GOON_LABEL = { clean: "Clean", porn: "Porn", gooned: "Gooned" };
+  function goonKind(g) { return g.gooned ? "gooned" : "clean"; }
+  var GOON_LABEL = { clean: "Clean", porn: "Watched", gooned: "Gooned" };
 
   // ---- State ----
   var screen = "home";   // "home", or the tracker being shown: "day" or "goon"
@@ -917,19 +927,23 @@
     if (ratings[k] == null) return null;
     return ratings[k] === BLANK ? BLANK_COLOR : color(ratings[k]);
   }
+  // Goon Tracker: did you watch something that day? (shown as a small red dot)
+  function watchedOn(d) { var g = tracker === "goon" && goon[key(d)]; return !!(g && g.porn); }
   function dotFor(d) {
     var f = fillFor(d);
     var dot = el("span", "dot");
     dot.dataset.k = key(d); // lets the Dates switch move each day's circle to its new spot
     if (f == null) dot.classList.add("none");
     else dot.style.background = f;
+    if (watchedOn(d)) dot.classList.add("watched");
     return dot;
   }
   function goonKey() {
     var k = el("div", "gkey");
     ["clean", "gooned", "porn"].forEach(function (n) {
       var sp = el("span"), i = el("i");
-      i.style.background = GOON_COLORS[n];
+      if (n === "porn") { i.className = "wkey"; i.style.background = "transparent"; }
+      else i.style.background = GOON_COLORS[n];
       sp.appendChild(i);
       sp.appendChild(document.createTextNode(GOON_LABEL[n]));
       k.appendChild(sp);
@@ -1069,7 +1083,7 @@
       r.appendChild(el("span", "wd", DOW[d.getDay()]));
       r.appendChild(el("span", "wn", MONTHS[d.getMonth()].slice(0, 3) + " " + d.getDate()));
       var sc;
-      if (tracker === "goon") { var gg = goon[key(d)]; sc = gg ? GOON_LABEL[goonKind(gg)] : null; }
+      if (tracker === "goon") { var gg = goon[key(d)]; sc = gg ? GOON_LABEL[goonKind(gg)] + (gg.porn ? ", watched" : "") : null; }
       else if (tracker === "bible") { var bb = bible[key(d)]; sc = bb ? bb.prayers + (bb.prayers === 1 ? " prayer" : " prayers") : null; }
       else { sc = ratings[key(d)]; if (sc === BLANK) sc = null; }
       r.appendChild(el("span", "score", sc == null ? "" : sc));
@@ -1088,6 +1102,7 @@
       c.dataset.k = key(d);
       var f = fillFor(d);
       if (f != null) c.style.background = f;
+      if (watchedOn(d)) c.classList.add("watched");
       if (sameDay(d, t)) c.classList.add("today");
       c.dataset.m = d.getMonth();
       g.appendChild(c);
@@ -1123,6 +1138,7 @@
         c.dataset.k = key(d);
         var f = fillFor(d);
         if (f != null) c.style.background = f;
+      if (watchedOn(d)) c.classList.add("watched");
         if (sameDay(d, t)) c.classList.add("today");
         g.appendChild(c);
       }
@@ -1488,7 +1504,7 @@
       var cs = getComputedStyle(e), bg = cs.backgroundColor;
       var filled = bg && bg !== "transparent" && !/rgba\(\s*0,\s*0,\s*0,\s*0\s*\)/.test(bg);
       items.push({ a: a, b: b, fill: filled ? bg : null, stroke: cs.borderTopColor, sw: parseFloat(cs.borderTopWidth) || 0,
-        today: e.classList.contains("today") });
+        today: e.classList.contains("today"), watched: e.classList.contains("watched") });
     });
     var dpr = window.devicePixelRatio || 1;
     var cv = document.createElement("canvas");
@@ -1523,6 +1539,11 @@
           ctx.lineWidth = it.sw;
           ctx.strokeStyle = it.stroke;
           ctx.stroke();
+        }
+        if (it.watched) { // the Goon Tracker's red "watched" dot travels too
+          var wr = Math.max(2.5, r * 0.42), wx = x + r * 0.7, wy = y - r * 0.7;
+          ctx.beginPath(); ctx.arc(wx, wy, wr + 1.5, 0, 6.2832); ctx.fillStyle = "#212121"; ctx.fill();
+          ctx.beginPath(); ctx.arc(wx, wy, wr, 0, 6.2832); ctx.fillStyle = WATCH_RED; ctx.fill();
         }
         if (it.today) { // today's grey ring travels with its circle
           ctx.beginPath();
