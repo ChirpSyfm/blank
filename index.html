@@ -115,6 +115,9 @@
   .devcard .dgo { margin-top: 10px; padding: 9px 14px; border-radius: 10px; background: var(--accent); color: #fff; font-size: 14px; font-weight: 600; }
   .devcard .dmsg { font-size: 13px; color: #ff8a80; margin-top: 8px; }
   .devcard .dmsg:empty { display: none; }
+  .devcard .grow { display: flex; align-items: center; gap: 10px; margin-top: 10px; }
+  .devcard .gk { flex: 1; font-size: 14px; color: #e3b341; }
+  .devcard .grm { padding: 7px 12px; border-radius: 10px; background: #3a3a3a; color: #ff8a80; font-size: 14px; font-weight: 600; }
   .goldpop .gtest { display: none; align-self: center; margin-bottom: 6px; padding: 3px 10px; border-radius: 10px; background: var(--accent); color: #fff; font-size: 12px; font-weight: 600; }
   .goldpop.test .gtest { display: block; }
   .tile {
@@ -900,7 +903,9 @@
   // Changes made before the account has loaded wait here, then go up.
   var pending = { days: {}, goon: {}, bible: {}, golden: {} };
   function pushGolden(y) {
-    if (window.TrackerSync && TrackerSync.ready() && TrackerSync.putGolden) TrackerSync.putGolden(y, golden[y]);
+    if (window.TrackerSync && TrackerSync.ready() && TrackerSync.putGolden) {
+      if (golden[y]) TrackerSync.putGolden(y, golden[y]); else TrackerSync.removeGolden(y);
+    }
     else pending.golden[y] = golden[y];
   }
   function pushBible(k) {
@@ -2084,7 +2089,7 @@
     markMigrated: function (uid) { try { localStorage.setItem(MIGRATED_KEY, uid); } catch (e) {} },
     takePending: function () { var p = pending; pending = { days: {}, goon: {}, bible: {}, golden: {} }; return p; },
     replaceAll: function (r, n) { ratings = r; notes = n; loaded.days = true; save(); safeRender(); },
-    replaceGolden: function (g) { golden = g; loaded.golden = true; save(); safeRender(); },
+    replaceGolden: function (g) { golden = g; loaded.golden = true; save(); safeRender(); showDev(); },
     replaceGoon: function (g) { goon = g; save(); safeRender(); },
     replaceBible: function (b) { bible = b; save(); safeRender(); },
     setSync: function (state) { account.sync = state; updateAccountSheet(); }
@@ -2191,10 +2196,11 @@
   $("goldX").onclick = function () { $("goldDesc").classList.remove("show"); };
   $("goldSave").onclick = function () {
     if (!goldPick || !goldYear) return;
-    if (goldTest) { testGolden[goldYear] = goldPick; closeGold(); safeRender(); return; }
+    if (goldTest) { testGolden[goldYear] = goldPick; closeGold(); safeRender(); showDev(); return; }
     golden[goldYear] = goldPick;
     save();
     pushGolden(goldYear);
+    showDev();
     closeGold();
     safeRender();
   };
@@ -2255,6 +2261,38 @@
       }
       panel.appendChild(c);
     });
+    panel.appendChild(goldenCard());
+  }
+  // Dev mode: your golden days, each with a Remove button. Removing one gives it back:
+  // the pop-up opens right away so you can put it on another day of that year.
+  function prettyDate(k) {
+    var p = k.split("-"), d = new Date(+p[0], +p[1] - 1, +p[2]);
+    return FULL_DOW[d.getDay()] + ", " + MONTHS[d.getMonth()] + " " + d.getDate() + ", " + p[0];
+  }
+  function goldenCard() {
+    var c = el("div", "devcard");
+    c.appendChild(el("div", "dt", "\u2605 Your golden days"));
+    c.appendChild(el("div", "dx", "Remove one to get it back, then pick another day of that year."));
+    var rows = [];
+    Object.keys(golden).sort().forEach(function (y) { rows.push({ y: y, k: golden[y], test: false }); });
+    Object.keys(testGolden).sort().forEach(function (y) { rows.push({ y: y, k: testGolden[y], test: true }); });
+    if (!rows.length) c.appendChild(el("div", "dd", "No golden days yet."));
+    rows.forEach(function (r) {
+      var row = el("div", "grow");
+      row.appendChild(el("span", "gk", prettyDate(r.k) + (r.test ? " (test)" : "")));
+      var b = el("button", "grm", "Remove");
+      b.onclick = function () {
+        if (!r.test && !confirm("Remove your golden day for " + r.y + "? You'll get it back to put on another day.")) return;
+        if (r.test) delete testGolden[r.y];
+        else { delete golden[r.y]; save(); pushGolden(r.y); }
+        showDev();
+        openTracker("day");
+        setTimeout(function () { openGold(r.y, r.test); }, 450);
+      };
+      row.appendChild(b);
+      c.appendChild(row);
+    });
+    return c;
   }
   $("devToggle").onclick = function () {
     if (!devAllowed) return;

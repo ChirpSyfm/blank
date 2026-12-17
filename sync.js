@@ -72,8 +72,13 @@ async function start() {
     F.setDoc(F.doc(db, "users", uid, "golden", String(y)), { date, updatedAt: F.serverTimestamp() })
       .catch((err) => { console.error(err); App.setSync("error"); });
 
+  const removeGolden = (y) =>
+    F.deleteDoc(F.doc(db, "users", uid, "golden", String(y)))
+      .catch((err) => { console.error(err); App.setSync("error"); });
+
   window.TrackerSync = {
     putGolden,
+    removeGolden,
     ready: () => !!uid,
     put,
     remove,
@@ -118,7 +123,7 @@ async function start() {
       if (v == null) removeBible(k); else putBible(k, v.prayers, v.read);
     });
 
-    Object.keys(pending.golden || {}).forEach((y) => { if (pending.golden[y]) putGolden(y, pending.golden[y]); });
+    Object.keys(pending.golden || {}).forEach((y) => { if (pending.golden[y]) putGolden(y, pending.golden[y]); else removeGolden(y); });
 
     // Days saved on this phone before it had an account get added once, without overwriting the account
     const guest = App.takeGuest();
