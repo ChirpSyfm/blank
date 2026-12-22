@@ -93,13 +93,14 @@
     width: 34px;
     height: 34px;
     border-radius: 17px;
-    border: 2px solid var(--accent);
+    background: var(--accent);
     display: flex;
     align-items: center;
     justify-content: center;
     color: #fff;
   }
-  .back:active { background: var(--panel); }
+  .back:active { filter: brightness(1.15); }
+  .back svg, .refresh svg, .tile .eye svg, .counter button svg { stroke-width: 2.6; }
   .back svg { width: 18px; height: 18px; }
   /* Home page */
   #home { display: flex; flex: 1; min-height: 0; overflow-y: auto; padding: 18px 16px; flex-direction: column; gap: 12px; }
@@ -174,7 +175,7 @@
     height: 40px;
     margin: -8px 0;
     border-radius: 20px;
-    border: 2px solid var(--accent);
+    background: var(--accent);
     align-items: center;
     justify-content: center;
     color: #fff;
@@ -231,13 +232,13 @@
     width: 52px;
     height: 52px;
     border-radius: 26px;
-    border: 2px solid var(--accent);
+    background: var(--accent);
     color: #fff;
     display: flex;
     align-items: center;
     justify-content: center;
   }
-  .counter button:active { background: var(--panel); }
+  .counter button:active { filter: brightness(1.15); }
   .counter button svg { width: 22px; height: 22px; }
   .counter input {
     width: 90px;
@@ -289,13 +290,13 @@
     width: 34px;
     height: 34px;
     border-radius: 17px;
-    border: 2px solid var(--accent);
+    background: var(--accent);
     display: flex;
     align-items: center;
     justify-content: center;
     color: #fff;
   }
-  .refresh:active { background: var(--panel); }
+  .refresh:active { filter: brightness(1.15); }
   .refresh svg { width: 18px; height: 18px; }
   .refresh.spin svg { animation: spin 0.7s linear infinite; }
   @keyframes spin { to { transform: rotate(360deg); } }
