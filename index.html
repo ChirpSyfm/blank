@@ -755,7 +755,13 @@
     background: #3a3a3a; color: var(--text); font-size: 18px; line-height: 28px; text-align: center;
   }
   .goldpop .save { margin-top: 18px; }
-  .goldpop .save:not(:disabled) { background: #e3b341; color: #1b1b1b; }
+  .goldpop .save:not(:disabled) {
+    background-color: #e3b341; color: #1b1b1b;
+    /* the same shine as a golden day: a thick and a thin white line, a bit further apart */
+    background-image: linear-gradient(115deg,
+      transparent 0 10%, rgba(255,255,255,0.55) 10% 17%, transparent 17% 23%,
+      rgba(255,255,255,0.45) 23% 25.5%, transparent 25.5%);
+  }
 </style>
 </head>
 <body>
