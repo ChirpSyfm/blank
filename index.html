@@ -115,6 +115,17 @@
   .devcard .dgo { margin-top: 10px; padding: 9px 14px; border-radius: 10px; background: var(--accent); color: #fff; font-size: 14px; font-weight: 600; }
   .devcard .dmsg { font-size: 13px; color: #ff8a80; margin-top: 8px; }
   .devcard .dmsg:empty { display: none; }
+  /* Day before / day after, bottom corners of a day's sheet */
+  .dfoot { position: relative; display: flex; align-items: center; justify-content: space-between; margin-top: 12px; min-height: 44px; }
+  .dfoot .clear { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); margin: 0; white-space: nowrap; }
+  .dnav {
+    width: 44px; height: 44px; border-radius: 50%; flex-shrink: 0;
+    border: 2px solid var(--accent); color: var(--text);
+    display: flex; align-items: center; justify-content: center;
+  }
+  .dnav svg { width: 22px; height: 22px; }
+  .dnav:disabled { opacity: 0.25; }
+  .dnav:active:not(:disabled) { background: rgba(75,110,168,0.25); }
   .gmove { display: none; align-self: center; margin-top: 6px; padding: 5px 12px; border-radius: 12px; background: rgba(227,179,65,0.14); color: #e3b341; font-size: 13px; font-weight: 600; }
   .gmove.show { display: block; }
   .gmove u { text-decoration: underline; text-underline-offset: 2px; }
@@ -809,7 +820,11 @@
     <button class="save" id="save" disabled>Save</button>
     <div class="hint" id="hint">Write something to save</div>
   </div>
-  <button class="clear" id="clear">Clear this day</button>
+  <div class="dfoot">
+    <button class="dnav dprev" type="button" aria-label="Day before"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M15 6l-6 6 6 6"/></svg></button>
+    <button class="clear" id="clear">Clear this day</button>
+    <button class="dnav dnext" type="button" aria-label="Day after"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M9 6l6 6-6 6"/></svg></button>
+  </div>
 </div>
 
 <div class="scrim" id="goonScrim"></div>
@@ -825,7 +840,11 @@
   </div>
   <button class="save" id="goonSave" disabled>Save</button>
   <div class="hint" id="goonHint">Answer both to save</div>
-  <button class="clear" id="goonClear">Clear this day</button>
+  <div class="dfoot">
+    <button class="dnav dprev" type="button" aria-label="Day before"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M15 6l-6 6 6 6"/></svg></button>
+    <button class="clear" id="goonClear">Clear this day</button>
+    <button class="dnav dnext" type="button" aria-label="Day after"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M9 6l6 6-6 6"/></svg></button>
+  </div>
 </div>
 
 <div class="scrim" id="bibleScrim"></div>
@@ -844,7 +863,11 @@
     <textarea class="bread" id="bibleRead" placeholder="What you read, and what stood out to you…"></textarea>
   </div>
   <button class="save" id="bibleSave">Save</button>
-  <button class="clear" id="bibleClear">Clear this day</button>
+  <div class="dfoot">
+    <button class="dnav dprev" type="button" aria-label="Day before"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M15 6l-6 6 6 6"/></svg></button>
+    <button class="clear" id="bibleClear">Clear this day</button>
+    <button class="dnav dnext" type="button" aria-label="Day after"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M9 6l6 6-6 6"/></svg></button>
+  </div>
 </div>
 
 <div class="scrim" id="lockScrim"></div>
@@ -1850,6 +1873,7 @@
     $("clear").style.display = ratings[k] == null ? "none" : "block";
     $("goldMove").classList.toggle("show", isGolden(k));
     updateSave();
+    showDayNav();
     $("scrim").classList.add("open");
     $("sheet").classList.add("open");
   }
@@ -1869,6 +1893,36 @@
     closeSheet();
     render();
   };
+  // ---- Arrows in the bottom corners of a day's sheet: jump to the day before / after ----
+  // (never past today, and never throwing away something you haven't saved)
+  function dayDirty() {
+    if (tracker === "goon") {
+      var g = goon[key(goonDay)];
+      if (!g) return ans.gooned != null || ans.porn != null;
+      return ans.gooned !== g.gooned || ans.porn !== g.porn;
+    }
+    if (tracker === "bible") {
+      var b = bible[key(bibleDay)];
+      return $("bibleRead").value !== bibleStart || prayVal() !== (b ? b.prayers : 0);
+    }
+    var r = ratings[key(editing)];
+    return (text.value !== startText && hasText()) || (picked != null && picked !== r);
+  }
+  function sheetDay() { return tracker === "goon" ? goonDay : tracker === "bible" ? bibleDay : editing; }
+  function stepDay(n) {
+    var d = addDays(sheetDay(), n);
+    if (d > today()) return;
+    if (dayDirty() && !confirm("Leave this day without saving your changes?")) return;
+    text.blur(); $("bibleRead").blur();
+    openSheet(d);
+  }
+  function showDayNav() {
+    var d = sheetDay();
+    Array.prototype.forEach.call(document.querySelectorAll(".dnext"), function (b) { b.disabled = !d || addDays(d, 1) > today(); });
+  }
+  Array.prototype.forEach.call(document.querySelectorAll(".dprev"), function (b) { b.onclick = function () { stepDay(-1); }; });
+  Array.prototype.forEach.call(document.querySelectorAll(".dnext"), function (b) { b.onclick = function () { stepDay(1); }; });
+
   // Tapping outside closes, but never throws away something you've typed
   $("scrim").onclick = function () {
     if (text.value !== startText && hasText()) {
@@ -1907,6 +1961,7 @@
     setPray(b ? b.prayers : 0);
     $("bibleRead").value = bibleStart = b ? b.read : "";
     $("bibleClear").style.display = b ? "block" : "none";
+    showDayNav();
     $("bibleScrim").classList.add("open");
     $("bibleSheet").classList.add("open");
     growRead();
@@ -1969,6 +2024,7 @@
     $("goonTitle").textContent = DOW[d.getDay()] + ", " + MONTHS[d.getMonth()] + " " + d.getDate();
     $("goonClear").style.display = g ? "block" : "none";
     paintGoon();
+    showDayNav();
     $("goonScrim").classList.add("open");
     $("goonSheet").classList.add("open");
   }
