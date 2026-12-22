@@ -119,13 +119,15 @@
   .dfoot { position: relative; display: flex; align-items: center; justify-content: space-between; margin-top: 12px; min-height: 44px; }
   .dfoot .clear { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); margin: 0; white-space: nowrap; }
   .dnav {
-    width: 44px; height: 44px; border-radius: 50%; flex-shrink: 0;
-    border: 2px solid var(--accent); color: var(--text);
+    width: 48px; height: 48px; border-radius: 50%; flex-shrink: 0;
+    background: var(--accent); color: #fff;
     display: flex; align-items: center; justify-content: center;
   }
-  .dnav svg { width: 22px; height: 22px; }
-  .dnav:disabled { opacity: 0.25; }
-  .dnav:active:not(:disabled) { background: rgba(75,110,168,0.25); }
+  .dnav svg { width: 26px; height: 26px; }
+  .dnav:disabled { opacity: 0.3; }
+  .dnav:active:not(:disabled) { filter: brightness(1.15); }
+  /* Saving a day: blue Save buttons (grey until there's something to save) */
+  #save:not(:disabled), #goonSave:not(:disabled), #bibleSave:not(:disabled) { background: var(--accent); color: #fff; }
   .gmove { display: none; align-self: center; margin-top: 6px; padding: 5px 12px; border-radius: 12px; background: rgba(227,179,65,0.14); color: #e3b341; font-size: 13px; font-weight: 600; }
   .gmove.show { display: block; }
   .gmove u { text-decoration: underline; text-underline-offset: 2px; }
@@ -821,9 +823,9 @@
     <div class="hint" id="hint">Write something to save</div>
   </div>
   <div class="dfoot">
-    <button class="dnav dprev" type="button" aria-label="Day before"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M15 6l-6 6 6 6"/></svg></button>
+    <button class="dnav dprev" type="button" aria-label="Day before"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3.4" stroke-linecap="round" stroke-linejoin="round"><path d="M14.5 6.5L9 12l5.5 5.5"/></svg></button>
     <button class="clear" id="clear">Clear this day</button>
-    <button class="dnav dnext" type="button" aria-label="Day after"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M9 6l6 6-6 6"/></svg></button>
+    <button class="dnav dnext" type="button" aria-label="Day after"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3.4" stroke-linecap="round" stroke-linejoin="round"><path d="M9.5 6.5L15 12l-5.5 5.5"/></svg></button>
   </div>
 </div>
 
@@ -841,9 +843,9 @@
   <button class="save" id="goonSave" disabled>Save</button>
   <div class="hint" id="goonHint">Answer both to save</div>
   <div class="dfoot">
-    <button class="dnav dprev" type="button" aria-label="Day before"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M15 6l-6 6 6 6"/></svg></button>
+    <button class="dnav dprev" type="button" aria-label="Day before"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3.4" stroke-linecap="round" stroke-linejoin="round"><path d="M14.5 6.5L9 12l5.5 5.5"/></svg></button>
     <button class="clear" id="goonClear">Clear this day</button>
-    <button class="dnav dnext" type="button" aria-label="Day after"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M9 6l6 6-6 6"/></svg></button>
+    <button class="dnav dnext" type="button" aria-label="Day after"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3.4" stroke-linecap="round" stroke-linejoin="round"><path d="M9.5 6.5L15 12l-5.5 5.5"/></svg></button>
   </div>
 </div>
 
@@ -864,9 +866,9 @@
   </div>
   <button class="save" id="bibleSave">Save</button>
   <div class="dfoot">
-    <button class="dnav dprev" type="button" aria-label="Day before"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M15 6l-6 6 6 6"/></svg></button>
+    <button class="dnav dprev" type="button" aria-label="Day before"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3.4" stroke-linecap="round" stroke-linejoin="round"><path d="M14.5 6.5L9 12l5.5 5.5"/></svg></button>
     <button class="clear" id="bibleClear">Clear this day</button>
-    <button class="dnav dnext" type="button" aria-label="Day after"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M9 6l6 6-6 6"/></svg></button>
+    <button class="dnav dnext" type="button" aria-label="Day after"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3.4" stroke-linecap="round" stroke-linejoin="round"><path d="M9.5 6.5L15 12l-5.5 5.5"/></svg></button>
   </div>
 </div>
 
