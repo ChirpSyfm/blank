@@ -11,7 +11,8 @@ const VAPID_PUBLIC = "BDnTn3pQVfKoExQn2p2xBk_8rxP6ROo1b4ARTLTXg1sFP4MHr8oo-VV8eC
 const TEST = process.env.TEST === "true";
 
 if (!SERVICE_ACCOUNT || !VAPID_PRIVATE) {
-  console.log("The secrets FIREBASE_SERVICE_ACCOUNT and VAPID_PRIVATE_KEY aren't set yet, so there's nothing to do.");
+  const missing = [!SERVICE_ACCOUNT && "FIREBASE_SERVICE_ACCOUNT", !VAPID_PRIVATE && "VAPID_PRIVATE_KEY"].filter(Boolean);
+  console.log("Missing secret(s): " + missing.join(" and ") + ". Nothing can be sent until they're added.");
   process.exit(0);
 }
 
