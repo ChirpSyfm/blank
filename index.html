@@ -125,8 +125,10 @@
     display: flex; align-items: center; justify-content: center;
   }
   .dnav svg { width: 26px; height: 26px; }
-  .dnav:disabled { opacity: 0.3; }
-  .dnav:active:not(:disabled) { filter: brightness(1.15); }
+  .dnav { transition: transform 0.2s ease, opacity 0.2s ease; touch-action: manipulation; -webkit-tap-highlight-color: transparent; }
+  /* No day after today: the arrow stays in the same spot, just fades and shrinks a little */
+  .dnav.off { opacity: 0.3; transform: scale(0.82); }
+  .dnav:active:not(.off) { filter: brightness(1.15); }
   /* Saving a day: blue Save buttons (grey until there's something to save) */
   #save:not(:disabled), #goonSave:not(:disabled), #bibleSave:not(:disabled) { background: var(--accent); color: #fff; }
   .gmove { display: none; align-self: center; margin-top: 6px; padding: 5px 12px; border-radius: 12px; background: rgba(227,179,65,0.14); color: #e3b341; font-size: 13px; font-weight: 600; }
@@ -1940,7 +1942,11 @@
   }
   function showDayNav() {
     var d = sheetDay();
-    Array.prototype.forEach.call(document.querySelectorAll(".dnext"), function (b) { b.disabled = !d || addDays(d, 1) > today(); });
+    Array.prototype.forEach.call(document.querySelectorAll(".dnext"), function (b) {
+      var off = !d || addDays(d, 1) > today();
+      b.classList.toggle("off", off);
+      b.setAttribute("aria-disabled", off ? "true" : "false");
+    });
   }
   Array.prototype.forEach.call(document.querySelectorAll(".dprev"), function (b) { b.onclick = function () { stepDay(-1); }; });
   Array.prototype.forEach.call(document.querySelectorAll(".dnext"), function (b) { b.onclick = function () { stepDay(1); }; });
