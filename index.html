@@ -1667,7 +1667,8 @@
       var cs = getComputedStyle(e), bg = cs.backgroundColor;
       var filled = bg && bg !== "transparent" && !/rgba\(\s*0,\s*0,\s*0,\s*0\s*\)/.test(bg);
       items.push({ a: a, b: b, fill: filled ? bg : null, stroke: cs.borderTopColor, sw: parseFloat(cs.borderTopWidth) || 0,
-        today: e.classList.contains("today"), watched: e.classList.contains("watched") });
+        today: e.classList.contains("today"), watched: e.classList.contains("watched"),
+        golden: e.classList.contains("golden") });
     });
     var dpr = window.devicePixelRatio || 1;
     var cv = document.createElement("canvas");
@@ -1702,6 +1703,18 @@
           ctx.lineWidth = it.sw;
           ctx.strokeStyle = it.stroke;
           ctx.stroke();
+        }
+        if (it.golden && it.fill) { // a golden day keeps its shine (same lines as its CSS) while it moves
+          ctx.save();
+          ctx.beginPath(); ctx.arc(x, y, r, 0, 6.2832); ctx.clip();
+          var gg = ctx.createLinearGradient(x - r, y - r, x + r, y + r);
+          gg.addColorStop(0.30, "rgba(255,255,255,0)"); gg.addColorStop(0.30, "rgba(255,255,255,0.7)");
+          gg.addColorStop(0.41, "rgba(255,255,255,0.7)"); gg.addColorStop(0.41, "rgba(255,255,255,0)");
+          gg.addColorStop(0.50, "rgba(255,255,255,0)"); gg.addColorStop(0.50, "rgba(255,255,255,0.55)");
+          gg.addColorStop(0.54, "rgba(255,255,255,0.55)"); gg.addColorStop(0.54, "rgba(255,255,255,0)");
+          ctx.fillStyle = gg;
+          ctx.fillRect(x - r, y - r, 2 * r, 2 * r);
+          ctx.restore();
         }
         if (it.watched) { // the Goon Tracker's red "watched" dot travels too
           var wr = Math.max(2.5, r * 0.42), wx = x + r * 0.7, wy = y - r * 0.7;
