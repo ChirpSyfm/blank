@@ -134,6 +134,41 @@
   .gmove { display: none; align-self: center; margin-top: 6px; padding: 5px 12px; border-radius: 12px; background: rgba(227,179,65,0.14); color: #e3b341; font-size: 13px; font-weight: 600; }
   .gmove.show { display: block; }
   .gmove u { text-decoration: underline; text-underline-offset: 2px; }
+  /* Locked days */
+  .nlrow { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-bottom: 8px; }
+  .nlrow label { margin-bottom: 0 !important; }
+  .nlock {
+    width: 36px; height: 36px; border-radius: 50%; flex-shrink: 0;
+    background: #3a3a3a; color: #fff; display: flex; align-items: center; justify-content: center;
+  }
+  .nlock.on { background: var(--accent); }
+  .nlock svg { width: 18px; height: 18px; }
+  .note.isblank .nlock, .note.isblank .lockedtxt, .note.isblank .unlockday { display: none !important; }
+  .lockedtxt {
+    display: none; min-height: 110px; border-radius: 12px; border: 1.5px dashed #4a4a4a; background: var(--bg);
+    color: var(--dim); font-size: 15px; padding: 12px; flex-direction: column; align-items: center; justify-content: center; gap: 8px;
+  }
+  .lockedtxt svg { width: 26px; height: 26px; color: var(--accent); }
+  .note.hiddentxt .lockedtxt { display: flex; }
+  .note.hiddentxt textarea { display: none; }
+  .unlockday { display: none; margin: 8px auto 0; font-size: 13px; color: var(--dim); padding: 4px 8px; text-decoration: underline; text-underline-offset: 2px; }
+  .note.revealed .unlockday { display: block; }
+  .pwrow { position: relative; display: flex; }
+  .pwrow input { flex: 1; padding-right: 48px !important; margin-bottom: 0 !important; }
+  .pwrow .pweye {
+    position: absolute; right: 6px; top: 50%; transform: translateY(-50%);
+    width: 36px; height: 36px; border-radius: 50%; color: var(--dim); display: flex; align-items: center; justify-content: center;
+  }
+  .pwrow .pweye svg { width: 20px; height: 20px; }
+  .lsetup .authbox { gap: 10px; }
+  .lsetup .authbox p { margin-bottom: 12px; }
+  .lsetup .lsicon { display: flex; justify-content: center; color: var(--accent); margin-bottom: 6px; }
+  .lsetup .lsicon svg { width: 52px; height: 52px; }
+  .lsetup .save { background: var(--accent); color: #fff; }
+  .lsetup .tip { font-size: 13px; color: var(--dim); text-align: center; line-height: 1.4; }
+  .lsetup .err { color: #ff8a80; font-size: 13px; text-align: center; min-height: 16px; }
+  .gunlock { display: none; margin-top: 8px; font-size: 14px; color: #e3b341; text-decoration: underline; text-underline-offset: 2px; padding: 0; }
+  .gdesc.locked .gunlock { display: inline-block; }
   .settile .gear { display: flex; color: var(--dim); }
   .settile .gear svg { width: 22px; height: 22px; }
   .setsec { margin-top: 18px; background: var(--bg); border-radius: 16px; padding: 16px; display: flex; flex-direction: column; }
@@ -188,6 +223,8 @@
   .tile[hidden] { display: none; }
   #homeView { touch-action: manipulation; }
   /* Privacy sheet */
+  #lockScrim { z-index: 41; }
+  #lockSheet { z-index: 42; }
   .lockbody { display: flex; flex-direction: column; gap: 10px; margin-top: 6px; }
   .lockbody .opt {
     padding: 14px 0;
@@ -826,8 +863,13 @@
   <p>How did the day go?</p>
   <div class="scores" id="scores"></div>
   <div class="note" id="note">
-    <label for="noteText" id="noteLabel"></label>
+    <div class="nlrow">
+      <label for="noteText" id="noteLabel"></label>
+      <button class="nlock" id="noteLock" type="button" aria-label="Lock this day's writing"></button>
+    </div>
+    <button class="lockedtxt" id="lockedTxt" type="button"></button>
     <textarea id="noteText" placeholder="Write about what happened…"></textarea>
+    <button class="unlockday" id="unlockDay" type="button">Remove the lock from this day</button>
     <button class="save" id="save" disabled>Save</button>
     <div class="hint" id="hint">Write something to save</div>
   </div>
@@ -899,10 +941,13 @@
     <button class="gx" id="goldX" aria-label="Close">&times;</button>
     <div class="gdate" id="goldDate"></div>
     <div class="gnote" id="goldNote"></div>
+    <button class="gunlock" id="goldUnlock" type="button">Unlock to read what you wrote</button>
   </div>
   <button class="save" id="goldSave" disabled>Make it my golden day</button>
   <button class="clear" id="goldLater">Later</button>
 </div>
+
+<div class="auth lsetup" id="lockSetup"><div class="authbox" id="lockSetupBox"></div></div>
 
 <div class="scrim" id="setScrim"></div>
 <div class="sheet" id="setSheet">
@@ -913,6 +958,11 @@
     <label class="timerow" for="remTime"><span>Remind me at</span><input type="time" id="remTime" value="21:30"></label>
     <button class="save" id="remBtn">Turn on reminders</button>
     <div class="hint" id="remMsg"></div>
+  </div>
+  <div class="setsec">
+    <div class="sl">Lock password</div>
+    <div class="sd" id="lockSetDesc"></div>
+    <button class="save" id="lockSetBtn" type="button"></button>
   </div>
 </div>
 
@@ -955,6 +1005,12 @@
   // Bible tracker: { "YYYY-MM-DD": { prayers: number, read: "what you read" } }
   var bible = {};
   try { bible = JSON.parse(localStorage.getItem(BIBLE_KEY)) || {}; } catch (e) {}
+  // Locked days: { "YYYY-MM-DD": true } — the writing is hidden until the lock password is typed
+  var dayLocks = {};
+  try { dayLocks = JSON.parse(localStorage.getItem("blank.daylocks")) || {}; } catch (e) {}
+  // The lock password (only a salted fingerprint of it is kept) and an optional Face ID passkey
+  var lockPw = null;
+  try { lockPw = JSON.parse(localStorage.getItem("blank.lockpw")) || null; } catch (e) {}
   // Golden days: one favorite day per finished year, { "2026": "2026-12-05" }
   var GOLDEN_KEY = "blank.golden";
   var golden = {};
@@ -965,6 +1021,8 @@
   function save() {
     try {
       localStorage.setItem(GOLDEN_KEY, JSON.stringify(golden));
+      localStorage.setItem("blank.daylocks", JSON.stringify(dayLocks));
+      if (lockPw) localStorage.setItem("blank.lockpw", JSON.stringify(lockPw)); else localStorage.removeItem("blank.lockpw");
       localStorage.setItem(KEY, JSON.stringify(ratings));
       localStorage.setItem(NOTES_KEY, JSON.stringify(notes));
       localStorage.setItem(GOON_KEY, JSON.stringify(goon));
@@ -991,9 +1049,9 @@
   function pushDay(k) {
     var gone = ratings[k] == null;
     if (window.TrackerSync && TrackerSync.ready()) {
-      if (gone) TrackerSync.remove(k); else TrackerSync.put(k, ratings[k], notes[k]);
+      if (gone) TrackerSync.remove(k); else TrackerSync.put(k, ratings[k], notes[k], !!dayLocks[k]);
     } else {
-      pending.days[k] = gone ? null : { score: ratings[k], note: notes[k] || "" };
+      pending.days[k] = gone ? null : { score: ratings[k], note: notes[k] || "", locked: !!dayLocks[k] };
     }
   }
   function pushGoon(k) {
@@ -1898,11 +1956,14 @@
     $("goldMove").classList.toggle("show", isGolden(k));
     updateSave();
     showDayNav();
+    paintNoteLock();
     $("scrim").classList.add("open");
     $("sheet").classList.add("open");
   }
   function closeSheet() {
     text.blur();
+    revealed = {}; // locked writing hides again
+    paintNoteLock();
     $("scrim").classList.remove("open");
     $("sheet").classList.remove("open");
   }
@@ -1917,6 +1978,205 @@
     closeSheet();
     render();
   };
+  // ---- Locked days: a lock next to the writing. A locked day's writing stays hidden until the
+  // lock password (or Face ID) is used. It's only shown until the sheet is closed or the app is left.
+  var revealed = {}, newAccount = false;
+  var LOCK_SHUT = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><rect x="4.5" y="10.5" width="15" height="10" rx="2.5"/><path d="M8 10.5V7.5a4 4 0 0 1 8 0v3"/></svg>';
+  var LOCK_OPEN = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><rect x="4.5" y="10.5" width="15" height="10" rx="2.5"/><path d="M8 10.5V7.5a4 4 0 0 1 7.6-1.7"/></svg>';
+  function paintNoteLock() {
+    if (!editing || tracker !== "day") return;
+    var k = key(editing), locked = !!dayLocks[k], shown = !locked || !!revealed[k];
+    var note = $("note"), b = $("noteLock");
+    note.classList.toggle("hiddentxt", !shown);
+    note.classList.toggle("revealed", locked && shown);
+    b.classList.toggle("on", locked);
+    b.innerHTML = locked && !shown ? LOCK_SHUT : LOCK_OPEN;
+    b.setAttribute("aria-label", !locked ? "Lock this day's writing" : shown ? "Hide this day's writing" : "Unlock this day's writing");
+    $("lockedTxt").innerHTML = LOCK_SHUT + "<span>Locked. Tap to see what you wrote.</span>";
+  }
+  function revealDay(k) {
+    askLockPw("Unlock this day", function () { revealed[k] = true; paintNoteLock(); });
+  }
+  $("noteLock").onclick = function () {
+    var k = key(editing);
+    if (dayLocks[k]) {
+      if (revealed[k]) { delete revealed[k]; text.blur(); paintNoteLock(); } // hide it again
+      else revealDay(k);
+      return;
+    }
+    var lockIt = function () {
+      dayLocks[k] = true; delete revealed[k]; text.blur();
+      save();
+      if (ratings[k] != null) pushDay(k); // a day that's not saved yet gets its lock when you tap Save
+      paintNoteLock();
+    };
+    if (!lockPw) openLockSetup({ then: lockIt });
+    else lockIt();
+  };
+  $("lockedTxt").onclick = function () { revealDay(key(editing)); };
+  $("unlockDay").onclick = function () {
+    var k = key(editing);
+    if (!confirm("Remove the lock from this day? Its writing will show without the password.")) return;
+    delete dayLocks[k]; delete revealed[k];
+    save();
+    if (ratings[k] != null) pushDay(k);
+    paintNoteLock();
+  };
+  // Leaving the app hides any unlocked writing again
+  document.addEventListener("visibilitychange", function () {
+    if (!document.hidden) return;
+    revealed = {};
+    paintNoteLock();
+    if (goldPick && dayLocks[goldPick]) { $("goldNote").textContent = "This day's writing is locked."; $("goldDesc").classList.add("locked"); }
+  });
+
+  // A password box with an eye button to show or hide what's typed
+  function pwField(placeholder, auto) {
+    var row = el("div", "pwrow"), inp = el("input"), eye = el("button", "pweye");
+    inp.type = "password"; inp.placeholder = placeholder; inp.autocomplete = auto || "off";
+    inp.setAttribute("autocapitalize", "off"); inp.setAttribute("autocorrect", "off"); inp.spellcheck = false;
+    eye.type = "button"; eye.innerHTML = EYE_SHUT; eye.setAttribute("aria-label", "Show password");
+    eye.onclick = function () {
+      var show = inp.type === "password";
+      inp.type = show ? "text" : "password";
+      eye.innerHTML = show ? EYE_OPEN : EYE_SHUT;
+      eye.setAttribute("aria-label", show ? "Hide password" : "Show password");
+    };
+    row.appendChild(inp); row.appendChild(eye);
+    row.input = inp;
+    return row;
+  }
+  function saveLockPw(lp) {
+    lockPw = lp; save();
+    if (window.TrackerSync && TrackerSync.ready() && TrackerSync.saveLockPw) TrackerSync.saveLockPw(lp);
+  }
+
+  // Ask for the lock password (or Face ID, if it was added), then carry on
+  function askLockPw(title, then) {
+    if (!lockPw) { openLockSetup({ then: then }); return; }
+    var faceOk = function () { closeLock(); then(); };
+    var tryFace = function (msgEl) {
+      navigator.credentials.get({ publicKey: {
+        challenge: rand(32),
+        allowCredentials: [{ type: "public-key", id: unb64(lockPw.cred) }],
+        userVerification: "required",
+        timeout: 60000
+      } }).then(faceOk, function () { if (msgEl) { msgEl.textContent = "Face ID didn't work. Type your password instead."; msgEl.classList.add("err"); } });
+    };
+    lockSheet(title, function (body) {
+      var f = pwField("Lock password", "off"), inp = f.input;
+      var msg = el("div", "msg", "Type your lock password.");
+      var go = function () {
+        hashPw(inp.value, lockPw.salt).then(function (h) {
+          if (h === lockPw.hash) { closeLock(); then(); }
+          else { msg.textContent = "That's not the lock password."; msg.classList.add("err"); inp.select(); }
+        });
+      };
+      inp.onkeydown = function (e) { if (e.key === "Enter") go(); };
+      body.appendChild(f);
+      body.appendChild(opt("Unlock", go));
+      if (lockPw.cred && canFaceId) body.appendChild(opt("Use Face ID", function () { tryFace(msg); }, true));
+      body.appendChild(msg);
+      var forgot = el("button", "link", "Forgot your lock password?");
+      forgot.type = "button";
+      forgot.onclick = forgotLockPw;
+      body.appendChild(forgot);
+      setTimeout(function () { inp.focus(); }, 250);
+    });
+  }
+  // Forgot it: prove it's you with your account password, then make a new lock password
+  function forgotLockPw() {
+    lockSheet("Forgot your lock password?", function (body) {
+      var f = pwField("Account password", "current-password"), inp = f.input;
+      var msg = el("div", "msg", "Type the password you sign in to The Tracker with. Then you can make a new lock password.");
+      var go = function () {
+        if (!window.TrackerSync || !TrackerSync.reauth) { msg.textContent = "Not connected to your account right now."; msg.classList.add("err"); return; }
+        TrackerSync.reauth(inp.value).then(function () {
+          closeLock();
+          openLockSetup({ reset: true });
+        }, function () { msg.textContent = "That's not your account password."; msg.classList.add("err"); inp.select(); });
+      };
+      inp.onkeydown = function (e) { if (e.key === "Enter") go(); };
+      body.appendChild(f);
+      body.appendChild(opt("Continue", go));
+      body.appendChild(msg);
+      setTimeout(function () { inp.focus(); }, 250);
+    });
+  }
+
+  // The lock password screen: shown after making a new account, the first time you lock a day,
+  // or from Settings. A password comes first; Face ID (a passkey) can be added after.
+  // opts: { signup, then, reset, change, test }
+  function openLockSetup(opts) {
+    opts = opts || {};
+    var box = $("lockSetupBox");
+    var done = function () {
+      $("lockSetup").classList.remove("show");
+      if (opts.then) opts.then();
+    };
+    var stepPassword = function () {
+      box.innerHTML = "";
+      var ic = el("div", "lsicon"); ic.innerHTML = LOCK_SHUT; box.appendChild(ic);
+      box.appendChild(el("h2", null, opts.change || opts.reset ? "Make a new lock password" : "Make a lock password"));
+      box.appendChild(el("p", null, "You'll use it to lock the writing on your private days, so nobody else can read it."));
+      box.appendChild(el("div", "tip", "Make it short and memorable. It's not that important, so it doesn't need to be long or have special characters."));
+      var a = pwField("Lock password", "new-password"), b = pwField("Type it again", "new-password");
+      box.appendChild(a); box.appendChild(b);
+      var err = el("div", "err");
+      var save1 = el("button", "save", "Save password"); save1.type = "button";
+      var go = function () {
+        if (!a.input.value) { err.textContent = "Type a password first."; return; }
+        if (a.input.value !== b.input.value) { err.textContent = "The two passwords don't match."; return; }
+        a.input.blur(); b.input.blur();
+        var salt = b64(rand(16));
+        hashPw(a.input.value, salt).then(function (h) {
+          if (!opts.test) saveLockPw({ salt: salt, hash: h, cred: (lockPw && lockPw.cred) || null });
+          if (canFaceId && !(lockPw && lockPw.cred && !opts.test)) stepFace();
+          else done();
+        });
+      };
+      save1.onclick = go;
+      b.input.onkeydown = function (e) { if (e.key === "Enter") go(); };
+      a.input.onkeydown = function (e) { if (e.key === "Enter") b.input.focus(); };
+      box.appendChild(save1);
+      box.appendChild(err);
+      var skip = el("button", "link", opts.signup ? "Skip for now" : "Cancel"); skip.type = "button";
+      skip.onclick = function () { $("lockSetup").classList.remove("show"); };
+      box.appendChild(skip);
+      if (opts.test) box.insertBefore(el("div", "tip", "Dev mode test: nothing is saved"), box.firstChild);
+    };
+    var stepFace = function () {
+      box.innerHTML = "";
+      var ic = el("div", "lsicon"); ic.innerHTML = LOCK_SHUT; box.appendChild(ic);
+      box.appendChild(el("h2", null, "Password saved!"));
+      box.appendChild(el("p", null, "Want to unlock with Face ID too? You can always use your password instead."));
+      var err = el("div", "err");
+      var add = el("button", "save", "Add Face ID"); add.type = "button";
+      add.onclick = function () {
+        if (opts.test) { done(); return; }
+        navigator.credentials.create({ publicKey: {
+          challenge: rand(32),
+          rp: { name: "The Tracker" },
+          user: { id: rand(16), name: "Day lock", displayName: "The Tracker day lock" },
+          pubKeyCredParams: [{ type: "public-key", alg: -7 }, { type: "public-key", alg: -257 }],
+          authenticatorSelection: { authenticatorAttachment: "platform", userVerification: "required", residentKey: "discouraged" },
+          timeout: 60000
+        } }).then(function (c) {
+          saveLockPw({ salt: lockPw.salt, hash: lockPw.hash, cred: b64(c.rawId) });
+          done();
+        }, function () { err.textContent = "Face ID wasn't added. You can try again, or just use your password."; });
+      };
+      box.appendChild(add);
+      box.appendChild(err);
+      var no = el("button", "link", "Not now"); no.type = "button";
+      no.onclick = done;
+      box.appendChild(no);
+    };
+    stepPassword();
+    $("lockSetup").classList.add("show");
+    $("lockSetup").scrollTop = 0;
+  }
+
   // ---- Arrows in the bottom corners of a day's sheet: jump to the day before / after ----
   // (never past today, and never throwing away something you haven't saved)
   function dayDirty() {
@@ -1938,6 +2198,7 @@
     if (d > today()) return;
     if (dayDirty() && !confirm("Leave this day without saving your changes?")) return;
     text.blur(); $("bibleRead").blur();
+    revealed = {};
     openSheet(d);
   }
   function showDayNav() {
@@ -1963,6 +2224,7 @@
     var k = key(editing);
     delete ratings[k];
     delete notes[k];
+    delete dayLocks[k];
     save();
     pushDay(k);
     closeSheet();
@@ -2128,8 +2390,9 @@
     var em = $("authEmail").value.trim(), pw = $("authPass").value;
     $("authGo").disabled = true;
     $("authErr").textContent = "";
+    if (authMode === "signup") newAccount = true; // after the account is made, offer the lock password
     var go = authMode === "signup" ? TrackerSync.signUp(em, pw) : TrackerSync.signIn(em, pw);
-    go.catch(function (err) { $("authErr").textContent = authError(err); })
+    go.catch(function (err) { newAccount = false; $("authErr").textContent = authError(err); })
       .then(function () { $("authGo").disabled = false; });
   };
   $("authForgot").onclick = function () {
@@ -2179,6 +2442,7 @@
     signedIn: function (email) {
       account.email = email;
       checkDev(email);
+      if (newAccount) { newAccount = false; setTimeout(function () { openLockSetup({ signup: true }); }, 300); }
       $("auth").classList.remove("show");
       $("authPass").value = "";
       updateAccountSheet();
@@ -2188,6 +2452,9 @@
       account.email = null;
       checkDev(null);
       reminder = { on: false, time: "21:30" }; try { localStorage.removeItem("blank.remind"); } catch (e) {}
+      dayLocks = {}; lockPw = null; revealed = {}; newAccount = false;
+      try { localStorage.removeItem("blank.daylocks"); localStorage.removeItem("blank.lockpw"); } catch (e) {}
+      $("lockSetup").classList.remove("show");
       closeSettings();
       ratings = {}; notes = {}; goon = {}; bible = {}; golden = {}; pending = { days: {}, goon: {}, bible: {}, golden: {} };
       loaded = { days: false, golden: false };
@@ -2215,7 +2482,8 @@
     },
     markMigrated: function (uid) { try { localStorage.setItem(MIGRATED_KEY, uid); } catch (e) {} },
     takePending: function () { var p = pending; pending = { days: {}, goon: {}, bible: {}, golden: {} }; return p; },
-    replaceAll: function (r, n) { ratings = r; notes = n; loaded.days = true; save(); safeRender(); },
+    replaceAll: function (r, n, l) { ratings = r; notes = n; if (l) dayLocks = l; loaded.days = true; save(); safeRender(); paintNoteLock(); },
+    replaceLockPw: function (lp) { lockPw = lp && lp.hash ? lp : null; save(); },
     replaceReminder: function (r) { gotReminder(r); },
     replaceGolden: function (g) { golden = g; loaded.golden = true; save(); safeRender(); showDev(); },
     replaceGoon: function (g) { goon = g; save(); safeRender(); },
@@ -2307,6 +2575,7 @@
     $("goldPop").scrollTop = 0;
   }
   function closeGold() {
+    revealed = {};
     $("goldScrim").classList.remove("open");
     $("goldPop").classList.remove("open");
   }
@@ -2317,9 +2586,18 @@
     Array.prototype.forEach.call(this.children, function (c) { c.classList.toggle("sel", c === b); });
     var p = goldPick.split("-"), d = new Date(+p[0], +p[1] - 1, +p[2]);
     $("goldDate").textContent = FULL_DOW[d.getDay()] + ", " + MONTHS[d.getMonth()] + " " + d.getDate();
-    $("goldNote").textContent = notes[goldPick] || "";
+    var lockedNote = dayLocks[goldPick] && !revealed[goldPick];
+    $("goldNote").textContent = lockedNote ? "This day's writing is locked." : notes[goldPick] || "";
+    $("goldDesc").classList.toggle("locked", !!lockedNote);
     $("goldDesc").classList.add("show");
     $("goldSave").disabled = false;
+  };
+  $("goldUnlock").onclick = function () {
+    var k = goldPick;
+    askLockPw("Unlock this day", function () {
+      revealed[k] = true;
+      if (goldPick === k) { $("goldNote").textContent = notes[k] || ""; $("goldDesc").classList.remove("locked"); }
+    });
   };
   $("goldX").onclick = function () { $("goldDesc").classList.remove("show"); };
   $("goldSave").onclick = function () {
@@ -2351,6 +2629,9 @@
   }
   // Every update, newest first. "go" is what its Try button does (if it has one).
   var UPDATES = [
+    { title: "Locked days", date: "Dec 23, 2026",
+      text: "In Day Tracker, the lock next to a day's writing hides it until you type your lock password. New accounts are asked to make a lock password (Face ID can be added after). This button shows that screen as a test, and nothing is saved.",
+      btn: "Show the password screen", go: function () { openLockSetup({ signup: true, test: true }); } },
     { title: "Reminders", date: "Dec 17, 2026",
       text: "Home \u2192 Settings \u2192 Turn on reminders, and pick a time. This button shows a test notification straight away on this phone (reminders must be turned on first). Real reminders come from GitHub at the time you chose.",
       btn: "Show a test notification", go: function (msg) {
@@ -2484,9 +2765,21 @@
   }
   function tz() { try { return Intl.DateTimeFormat().resolvedOptions().timeZone || "UTC"; } catch (e) { return "UTC"; } }
   function syncReady() { return window.TrackerSync && TrackerSync.ready() && TrackerSync.saveReminder; }
+  function showLockSetting() {
+    $("lockSetDesc").textContent = lockPw
+      ? "Used to unlock your locked days." + (lockPw.cred ? " Face ID is on too." : "")
+      : "Make one to lock the writing on private days.";
+    $("lockSetBtn").textContent = lockPw ? "Change lock password" : "Make a lock password";
+  }
+  $("lockSetBtn").onclick = function () {
+    closeSettings();
+    if (!lockPw) openLockSetup({});
+    else askLockPw("Change lock password", function () { openLockSetup({ change: true }); });
+  };
   function openSettings() {
     remMsg("");
     showReminder();
+    showLockSetting();
     $("setScrim").classList.add("open");
     $("setSheet").classList.add("open");
   }

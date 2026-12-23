@@ -49,8 +49,8 @@ async function start() {
   };
 
   const dayRef = (k) => F.doc(db, "users", uid, "days", k);
-  const put = (k, score, note) =>
-    F.setDoc(dayRef(k), { score, note: note || "", updatedAt: F.serverTimestamp() })
+  const put = (k, score, note, locked) =>
+    F.setDoc(dayRef(k), { score, note: note || "", locked: !!locked, updatedAt: F.serverTimestamp() })
       .catch((err) => { console.error(err); App.setSync("error"); });
   const remove = (k) =>
     F.deleteDoc(dayRef(k)).catch((err) => { console.error(err); App.setSync("error"); });
@@ -82,7 +82,21 @@ async function start() {
     F.setDoc(remRef(), { ...data, updatedAt: F.serverTimestamp() }, { merge: true })
       .catch((err) => { console.error(err); App.setSync("error"); });
 
+  // Lock password for locked days: users/{account id}/settings/lock = { salt, hash, cred }
+  const lockRef = () => F.doc(db, "users", uid, "settings", "lock");
+  const saveLockPw = (lp) =>
+    F.setDoc(lockRef(), { salt: lp.salt, hash: lp.hash, cred: lp.cred || null, updatedAt: F.serverTimestamp() })
+      .catch((err) => { console.error(err); App.setSync("error"); });
+  // Prove it's really you with the account password (used when the lock password is forgotten)
+  const reauth = (pw) => {
+    const u = auth.currentUser;
+    if (!u || !u.email) return Promise.reject(new Error("not signed in"));
+    return A.reauthenticateWithCredential(u, A.EmailAuthProvider.credential(u.email, pw));
+  };
+
   window.TrackerSync = {
+    saveLockPw,
+    reauth,
     saveReminder,
     putGolden,
     removeGolden,
@@ -119,7 +133,7 @@ async function start() {
     const pending = App.takePending();
     Object.keys(pending.days).forEach((k) => {
       const v = pending.days[k];
-      if (v == null) remove(k); else put(k, v.score, v.note);
+      if (v == null) remove(k); else put(k, v.score, v.note, v.locked);
     });
     Object.keys(pending.goon).forEach((k) => {
       const v = pending.goon[k];
@@ -151,6 +165,12 @@ async function start() {
         report("goon", status(snap.metadata));
       },
       (err) => { console.error(err); report("goon", "error"); }
+    ));
+
+    unsubs.push(F.onSnapshot(
+      lockRef(),
+      (snap) => { if (App.replaceLockPw) App.replaceLockPw(snap.exists() ? snap.data() : null); },
+      (err) => console.error(err)
     ));
 
     unsubs.push(F.onSnapshot(
@@ -190,10 +210,10 @@ async function start() {
       F.collection(db, "users", uid, "days"),
       { includeMetadataChanges: true },
       (snap) => {
-        const r = {}, n = {};
+        const r = {}, n = {}, l = {};
         snap.forEach((d) => {
           const v = d.data();
-          if (typeof v.score === "number") { r[d.id] = v.score; n[d.id] = v.note || ""; }
+          if (typeof v.score === "number") { r[d.id] = v.score; n[d.id] = v.note || ""; if (v.locked) l[d.id] = true; }
         });
         if (guest && !merged) {
           Object.keys(guest.ratings).forEach((k) => {
@@ -208,7 +228,7 @@ async function start() {
             F.waitForPendingWrites(db).then(() => App.markMigrated(uid));
           }
         }
-        App.replaceAll(r, n);
+        App.replaceAll(r, n, l);
         report("days", status(snap.metadata));
       },
       (err) => { console.error(err); report("days", "error"); }
