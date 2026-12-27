@@ -2051,6 +2051,21 @@
     if (window.TrackerSync && TrackerSync.ready() && TrackerSync.saveLockPw) TrackerSync.saveLockPw(lp);
   }
 
+  // Capitals don't matter: the password is kept (as a fingerprint) in lowercase and checked in lowercase.
+  // A password made before this change was kept with its capitals; it's checked against the common
+  // ways of typing it, and once it matches it's switched over to the lowercase kind.
+  function checkLockPw(typed) {
+    if (lockPw.ci) return hashPw(typed.toLowerCase(), lockPw.salt).then(function (h) { return h === lockPw.hash; });
+    var low = typed.toLowerCase(), tries = [typed, low, typed.toUpperCase(), low.charAt(0).toUpperCase() + low.slice(1)];
+    tries = tries.filter(function (t, i) { return tries.indexOf(t) === i; });
+    return Promise.all(tries.map(function (t) { return hashPw(t, lockPw.salt); })).then(function (hs) {
+      if (hs.indexOf(lockPw.hash) < 0) return false;
+      var salt = b64(rand(16));
+      hashPw(low, salt).then(function (h) { saveLockPw({ salt: salt, hash: h, ci: true, cred: lockPw.cred || null }); });
+      return true;
+    });
+  }
+
   // Ask for the lock password (or Face ID, if it was added), then carry on
   function askLockPw(title, then) {
     if (!lockPw) { openLockSetup({ then: then }); return; }
@@ -2067,8 +2082,8 @@
       var f = pwField("Lock password", "off"), inp = f.input;
       var msg = el("div", "msg", "Type your lock password.");
       var go = function () {
-        hashPw(inp.value, lockPw.salt).then(function (h) {
-          if (h === lockPw.hash) { closeLock(); then(); }
+        checkLockPw(inp.value).then(function (ok) {
+          if (ok) { closeLock(); then(); }
           else { msg.textContent = "That's not the lock password."; msg.classList.add("err"); inp.select(); }
         });
       };
@@ -2129,8 +2144,8 @@
         if (a.input.value !== b.input.value) { err.textContent = "The two passwords don't match."; return; }
         a.input.blur(); b.input.blur();
         var salt = b64(rand(16));
-        hashPw(a.input.value, salt).then(function (h) {
-          if (!opts.test) saveLockPw({ salt: salt, hash: h, cred: (lockPw && lockPw.cred) || null });
+        hashPw(a.input.value.toLowerCase(), salt).then(function (h) {
+          if (!opts.test) saveLockPw({ salt: salt, hash: h, ci: true, cred: (lockPw && lockPw.cred) || null });
           if (canFaceId && !(lockPw && lockPw.cred && !opts.test)) stepFace();
           else done();
         });
@@ -2162,7 +2177,7 @@
           authenticatorSelection: { authenticatorAttachment: "platform", userVerification: "required", residentKey: "discouraged" },
           timeout: 60000
         } }).then(function (c) {
-          saveLockPw({ salt: lockPw.salt, hash: lockPw.hash, cred: b64(c.rawId) });
+          saveLockPw({ salt: lockPw.salt, hash: lockPw.hash, ci: !!lockPw.ci, cred: b64(c.rawId) });
           done();
         }, function () { err.textContent = "Face ID wasn't added. You can try again, or just use your password."; });
       };

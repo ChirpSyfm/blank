@@ -85,7 +85,7 @@ async function start() {
   // Lock password for locked days: users/{account id}/settings/lock = { salt, hash, cred }
   const lockRef = () => F.doc(db, "users", uid, "settings", "lock");
   const saveLockPw = (lp) =>
-    F.setDoc(lockRef(), { salt: lp.salt, hash: lp.hash, cred: lp.cred || null, updatedAt: F.serverTimestamp() })
+    F.setDoc(lockRef(), { salt: lp.salt, hash: lp.hash, ci: !!lp.ci, cred: lp.cred || null, updatedAt: F.serverTimestamp() })
       .catch((err) => { console.error(err); App.setSync("error"); });
   // Prove it's really you with the account password (used when the lock password is forgotten)
   const reauth = (pw) => {
