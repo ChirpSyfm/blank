@@ -154,6 +154,7 @@
   .unlockday { display: none; margin: 8px auto 0; font-size: 13px; color: var(--dim); padding: 4px 8px; text-decoration: underline; text-underline-offset: 2px; }
   .note.revealed .unlockday { display: block; }
   .pwrow { position: relative; display: flex; }
+  .pwrow input.dots { -webkit-text-security: disc; text-security: disc; }
   .pwrow input { flex: 1; padding-right: 48px !important; margin-bottom: 0 !important; }
   .pwrow .pweye {
     position: absolute; right: 6px; top: 50%; transform: translateY(-50%);
@@ -2031,16 +2032,29 @@
   });
 
   // A password box with an eye button to show or hide what's typed
-  function pwField(placeholder, auto) {
+  // quiet: for the lock password. It's a plain text box whose letters are drawn as dots, so the iPhone
+  // doesn't treat it as a password: no "save password" or autofill pop-ups (like a locked chat in WhatsApp).
+  function pwField(placeholder, auto, quiet) {
     var row = el("div", "pwrow"), inp = el("input"), eye = el("button", "pweye");
-    inp.type = "password"; inp.placeholder = placeholder; inp.autocomplete = auto || "off";
+    if (quiet) {
+      inp.type = "text";
+      inp.className = "dots";
+      inp.autocomplete = "off";
+      inp.name = "q" + Math.random().toString(36).slice(2, 8); // a meaningless name, so it isn't guessed as a login
+      inp.setAttribute("data-1p-ignore", ""); inp.setAttribute("data-lpignore", "true");
+    } else {
+      inp.type = "password";
+      inp.autocomplete = auto || "off";
+    }
+    inp.placeholder = placeholder;
     inp.setAttribute("autocapitalize", "off"); inp.setAttribute("autocorrect", "off"); inp.spellcheck = false;
-    eye.type = "button"; eye.innerHTML = EYE_SHUT; eye.setAttribute("aria-label", "Show password");
+    eye.type = "button"; eye.innerHTML = EYE_SHUT; eye.setAttribute("aria-label", "Show what's typed");
     eye.onclick = function () {
-      var show = inp.type === "password";
-      inp.type = show ? "text" : "password";
+      var show = quiet ? inp.classList.contains("dots") : inp.type === "password";
+      if (quiet) inp.classList.toggle("dots", !show);
+      else inp.type = show ? "text" : "password";
       eye.innerHTML = show ? EYE_OPEN : EYE_SHUT;
-      eye.setAttribute("aria-label", show ? "Hide password" : "Show password");
+      eye.setAttribute("aria-label", show ? "Hide what's typed" : "Show what's typed");
     };
     row.appendChild(inp); row.appendChild(eye);
     row.input = inp;
@@ -2079,7 +2093,7 @@
       } }).then(faceOk, function () { if (msgEl) { msgEl.textContent = "Face ID didn't work. Type your password instead."; msgEl.classList.add("err"); } });
     };
     lockSheet(title, function (body) {
-      var f = pwField("Lock password", "off"), inp = f.input;
+      var f = pwField("Type it here", null, true), inp = f.input;
       var msg = el("div", "msg", "Type your lock password.");
       var go = function () {
         checkLockPw(inp.value).then(function (ok) {
@@ -2135,7 +2149,7 @@
       box.appendChild(el("h2", null, opts.change || opts.reset ? "Make a new lock password" : "Make a lock password"));
       box.appendChild(el("p", null, "You'll use it to lock the writing on your private days, so nobody else can read it."));
       box.appendChild(el("div", "tip", "Make it short and memorable. It's not that important, so it doesn't need to be long or have special characters."));
-      var a = pwField("Lock password", "new-password"), b = pwField("Type it again", "new-password");
+      var a = pwField("Type it here", null, true), b = pwField("Type it again", null, true);
       box.appendChild(a); box.appendChild(b);
       var err = el("div", "err");
       var save1 = el("button", "save", "Save password"); save1.type = "button";
@@ -2992,10 +3006,7 @@
       return;
     }
     lockSheet(name + " is private", function (body) {
-      var inp = el("input");
-      inp.type = "password";
-      inp.placeholder = "Password";
-      inp.autocomplete = "current-password";
+      var f = pwField("Type it here", null, true), inp = f.input;
       var msg = el("div", "msg", "Enter your password to open it.");
       var go = function () {
         hashPw(inp.value, lk.salt).then(function (h) {
@@ -3004,7 +3015,7 @@
         });
       };
       inp.onkeydown = function (e) { if (e.key === "Enter") go(); };
-      body.appendChild(inp);
+      body.appendChild(f);
       body.appendChild(opt("Unlock", go));
       body.appendChild(msg);
       body.appendChild(el("div", "msg", "Forgot it? Sign out from the person icon and sign back in to your account. That removes the lock."));
@@ -3039,11 +3050,8 @@
   }
   function choosePassword(which) {
     lockSheet("Choose a password", function (body) {
-      var a = el("input"), b = el("input");
-      a.type = b.type = "password";
-      a.autocomplete = b.autocomplete = "new-password";
-      a.placeholder = "Password";
-      b.placeholder = "Type it again";
+      var fa = pwField("Type it here", null, true), fb = pwField("Type it again", null, true);
+      var a = fa.input, b = fb.input;
       var msg = el("div", "msg", "You'll need this to open " + TRACKER_NAME[which] + ".");
       var go = function () {
         if (!a.value) { msg.textContent = "Type a password first."; msg.classList.add("err"); return; }
@@ -3056,8 +3064,8 @@
         });
       };
       b.onkeydown = function (e) { if (e.key === "Enter") go(); };
-      body.appendChild(a);
-      body.appendChild(b);
+      body.appendChild(fa);
+      body.appendChild(fb);
       body.appendChild(opt("Make private", go));
       body.appendChild(msg);
       setTimeout(function () { a.focus(); }, 250);
