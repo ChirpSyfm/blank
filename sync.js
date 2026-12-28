@@ -1,7 +1,7 @@
 // Saves every day to the signed-in account (Firebase), so nothing is lost when the
 // app is deleted, the phone is replaced, or iOS clears the app's storage.
 // Days are stored at users/{account id}/days/{YYYY-MM-DD} = { score, note, updatedAt },
-// the goon tracker at users/{account id}/goon/{YYYY-MM-DD} = { gooned, porn, updatedAt },
+// the goon tracker at users/{account id}/goon/{YYYY-MM-DD} = { gooned, porn, times, updatedAt },
 // the Bible tracker at users/{account id}/bible/{YYYY-MM-DD} = { prayers, read, updatedAt },
 // and golden days at users/{account id}/golden/{YYYY} = { date, updatedAt }.
 import { firebaseConfig } from "./firebase-config.js";
@@ -55,8 +55,8 @@ async function start() {
   const remove = (k) =>
     F.deleteDoc(dayRef(k)).catch((err) => { console.error(err); App.setSync("error"); });
   const goonRef = (k) => F.doc(db, "users", uid, "goon", k);
-  const putGoon = (k, gooned, porn) =>
-    F.setDoc(goonRef(k), { gooned: !!gooned, porn: !!porn, updatedAt: F.serverTimestamp() })
+  const putGoon = (k, gooned, porn, times) =>
+    F.setDoc(goonRef(k), { gooned: !!gooned, porn: !!porn, times: gooned ? Math.max(1, times || 1) : 0, updatedAt: F.serverTimestamp() })
       .catch((err) => { console.error(err); App.setSync("error"); });
   const removeGoon = (k) =>
     F.deleteDoc(goonRef(k)).catch((err) => { console.error(err); App.setSync("error"); });
@@ -137,7 +137,7 @@ async function start() {
     });
     Object.keys(pending.goon).forEach((k) => {
       const v = pending.goon[k];
-      if (v == null) removeGoon(k); else putGoon(k, v.gooned, v.porn);
+      if (v == null) removeGoon(k); else putGoon(k, v.gooned, v.porn, v.times);
     });
     Object.keys(pending.bible || {}).forEach((k) => {
       const v = pending.bible[k];
@@ -160,6 +160,7 @@ async function start() {
         snap.forEach((d) => {
           const v = d.data();
           g[d.id] = { gooned: !!v.gooned, porn: !!v.porn };
+          if (v.gooned && v.times > 1) g[d.id].times = v.times;
         });
         App.replaceGoon(g);
         report("goon", status(snap.metadata));

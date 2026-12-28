@@ -320,6 +320,13 @@
   .gkey i { width: 10px; height: 10px; border-radius: 50%; display: inline-block; }
   .gkey i.wkey { width: 7px; height: 7px; background: #e0453f !important; }
   /* Goon Tracker: a small red dot at the top right of the circle on days you watched something */
+  /* Goon Tracker: more than once that day = a second orange ring around the circle */
+  #qTimesBox { display: none; }
+  #qTimesBox.show { display: block; }
+  .dot.multi, .mgrid span.multi, .clump span.multi { box-shadow: 0 0 0 2px var(--bg), 0 0 0 3.5px var(--multi); }
+  .mgrid span.multi, .clump span.multi { box-shadow: 0 0 0 1.5px var(--bg), 0 0 0 2.75px var(--multi); }
+  .wrow .dot.multi { box-shadow: 0 0 0 2.5px var(--panel), 0 0 0 4.5px var(--multi); }
+  .gkey i.mkey { box-shadow: 0 0 0 1.5px var(--bg), 0 0 0 3px var(--multi); margin: 0 2px; }
   .dot.watched, .mgrid span.watched, .clump span.watched { position: relative; }
   .dot.watched::after, .mgrid span.watched::after, .clump span.watched::after {
     content: ""; position: absolute; top: -12%; right: -12%;
@@ -888,6 +895,14 @@
     <div class="ql">Did you goon?</div>
     <div class="yn" id="qGoon"><button data-v="0">No</button><button data-v="1">Yes</button></div>
   </div>
+  <div class="q" id="qTimesBox">
+    <div class="ql">How many times?</div>
+    <div class="counter">
+      <button type="button" id="timesDown" aria-label="One less"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M6 9l6 6 6-6"/></svg></button>
+      <input id="timesCount" type="number" inputmode="numeric" pattern="[0-9]*" min="1" value="1">
+      <button type="button" id="timesUp" aria-label="One more"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M6 15l6-6 6 6"/></svg></button>
+    </div>
+  </div>
   <div class="q">
     <div class="ql">Did you watch porn?</div>
     <div class="yn" id="qPorn"><button data-v="0">No</button><button data-v="1">Yes</button></div>
@@ -1058,9 +1073,9 @@
   function pushGoon(k) {
     var g = goon[k];
     if (window.TrackerSync && TrackerSync.ready()) {
-      if (!g) TrackerSync.removeGoon(k); else TrackerSync.putGoon(k, g.gooned, g.porn);
+      if (!g) TrackerSync.removeGoon(k); else TrackerSync.putGoon(k, g.gooned, g.porn, goonTimes(g));
     } else {
-      pending.goon[k] = g ? { gooned: g.gooned, porn: g.porn } : null;
+      pending.goon[k] = g ? { gooned: g.gooned, porn: g.porn, times: goonTimes(g) } : null;
     }
   }
 
@@ -1097,7 +1112,8 @@
     return DAY_STOPS[DAY_STOPS.length - 1][1];
   }
   function color(score) { return "rgb(" + dayRGB(score).join(",") + ")"; }
-  var WATCH_RED = "#e0453f"; // the Goon Tracker's little "watched" dot
+  var WATCH_RED = "#e0453f";
+  document.documentElement.style.setProperty("--multi", color(5)); // the Goon Tracker's orange // the Goon Tracker's little "watched" dot
   // White or near-black writing, whichever reads better on that color
   function inkFor(score) {
     var c = dayRGB(score), lum = (0.299 * c[0] + 0.587 * c[1] + 0.114 * c[2]) / 255;
@@ -1149,6 +1165,9 @@
   }
   // Goon Tracker: did you watch something that day? (shown as a small red dot)
   function watchedOn(d) { var g = tracker === "goon" && goon[key(d)]; return !!(g && g.porn); }
+  // Goon Tracker: how many times that day (1 if it wasn't counted)
+  function goonTimes(g) { return g && g.gooned ? Math.max(1, g.times || 1) : 0; }
+  function multiOn(d) { return tracker === "goon" && goonTimes(goon[key(d)]) > 1; }
   function dotFor(d) {
     var f = fillFor(d);
     var dot = el("span", "dot");
@@ -1156,17 +1175,19 @@
     if (f == null) dot.classList.add("none");
     else dot.style.background = f;
     if (watchedOn(d)) dot.classList.add("watched");
+    if (multiOn(d)) dot.classList.add("multi");
     if (tracker === "day" && isGolden(key(d))) dot.classList.add("golden");
     return dot;
   }
   function goonKey() {
     var k = el("div", "gkey");
-    ["clean", "gooned", "porn"].forEach(function (n) {
+    ["clean", "gooned", "multi", "porn"].forEach(function (n) {
       var sp = el("span"), i = el("i");
       if (n === "porn") { i.className = "wkey"; i.style.background = "transparent"; }
+      else if (n === "multi") { i.className = "mkey"; i.style.background = GOON_COLORS.gooned; }
       else i.style.background = GOON_COLORS[n];
       sp.appendChild(i);
-      sp.appendChild(document.createTextNode(GOON_LABEL[n]));
+      sp.appendChild(document.createTextNode(n === "multi" ? "2+" : GOON_LABEL[n]));
       k.appendChild(sp);
     });
     return k;
@@ -1304,7 +1325,7 @@
       r.appendChild(el("span", "wd", DOW[d.getDay()]));
       r.appendChild(el("span", "wn", MONTHS[d.getMonth()].slice(0, 3) + " " + d.getDate()));
       var sc;
-      if (tracker === "goon") { var gg = goon[key(d)]; sc = gg ? GOON_LABEL[goonKind(gg)] + (gg.porn ? ", watched" : "") : null; }
+      if (tracker === "goon") { var gg = goon[key(d)]; sc = gg ? (goonTimes(gg) > 1 ? "Gooned \u00d7" + goonTimes(gg) : GOON_LABEL[goonKind(gg)]) + (gg.porn ? ", watched" : "") : null; }
       else if (tracker === "bible") { var bb = bible[key(d)]; sc = bb ? bb.prayers + (bb.prayers === 1 ? " prayer" : " prayers") : null; }
       else { sc = ratings[key(d)]; if (sc === BLANK) sc = null; else if (sc != null && isGolden(key(d))) sc = "\u2605 " + sc; }
       r.appendChild(el("span", "score", sc == null ? "" : sc));
@@ -1324,6 +1345,7 @@
       var f = fillFor(d);
       if (f != null) c.style.background = f;
       if (watchedOn(d)) c.classList.add("watched");
+      if (multiOn(d)) c.classList.add("multi");
       if (tracker === "day" && isGolden(key(d))) c.classList.add("golden");
       if (sameDay(d, t)) c.classList.add("today");
       c.dataset.m = d.getMonth();
@@ -1361,6 +1383,7 @@
         var f = fillFor(d);
         if (f != null) c.style.background = f;
       if (watchedOn(d)) c.classList.add("watched");
+      if (multiOn(d)) c.classList.add("multi");
       if (tracker === "day" && isGolden(key(d))) c.classList.add("golden");
         if (sameDay(d, t)) c.classList.add("today");
         g.appendChild(c);
@@ -1729,7 +1752,7 @@
       var filled = bg && bg !== "transparent" && !/rgba\(\s*0,\s*0,\s*0,\s*0\s*\)/.test(bg);
       items.push({ a: a, b: b, fill: filled ? bg : null, stroke: cs.borderTopColor, sw: parseFloat(cs.borderTopWidth) || 0,
         today: e.classList.contains("today"), watched: e.classList.contains("watched"),
-        golden: e.classList.contains("golden") });
+        golden: e.classList.contains("golden"), multi: e.classList.contains("multi") });
     });
     var dpr = window.devicePixelRatio || 1;
     var cv = document.createElement("canvas");
@@ -1776,6 +1799,11 @@
           ctx.fillStyle = gg;
           ctx.fillRect(x - r, y - r, 2 * r, 2 * r);
           ctx.restore();
+        }
+        if (it.multi) { // "more than once": the second orange ring travels with its circle
+          var mw = Math.max(1.2, r * 0.16);
+          ctx.beginPath(); ctx.arc(x, y, r + mw * 1.1 + mw / 2, 0, 6.2832);
+          ctx.lineWidth = mw; ctx.strokeStyle = GOON_COLORS.gooned; ctx.stroke();
         }
         if (it.watched) { // the Goon Tracker's red "watched" dot travels too
           var wr = Math.max(2.5, r * 0.42), wx = x + r * 0.7, wy = y - r * 0.7;
@@ -2212,7 +2240,7 @@
     if (tracker === "goon") {
       var g = goon[key(goonDay)];
       if (!g) return ans.gooned != null || ans.porn != null;
-      return ans.gooned !== g.gooned || ans.porn !== g.porn;
+      return ans.gooned !== g.gooned || ans.porn !== g.porn || (ans.gooned && timesVal() !== goonTimes(g));
     }
     if (tracker === "bible") {
       var b = bible[key(bibleDay)];
@@ -2327,7 +2355,14 @@
       b.style.color = on ? inkFor(GOON_SCORE[kind]) : "";
     });
   }
+  function timesVal() { var n = parseInt($("timesCount").value, 10); return isNaN(n) || n < 1 ? 1 : n; }
+  function setTimes(n) { $("timesCount").value = Math.max(1, n); }
+  $("timesUp").onclick = function () { setTimes(timesVal() + 1); };
+  $("timesDown").onclick = function () { setTimes(timesVal() - 1); };
+  $("timesCount").addEventListener("focus", function () { this.select(); });
+  $("timesCount").addEventListener("blur", function () { setTimes(timesVal()); });
   function paintGoon() {
+    $("qTimesBox").classList.toggle("show", ans.gooned === true);
     paintYN($("qGoon"), ans.gooned, "gooned");
     paintYN($("qPorn"), ans.porn, "porn");
     var ready = ans.gooned != null && ans.porn != null;
@@ -2340,6 +2375,7 @@
     goonDay = d;
     var g = goon[key(d)];
     ans = g ? { gooned: g.gooned, porn: g.porn } : { gooned: null, porn: null };
+    setTimes(goonTimes(g) || 1);
     $("goonTitle").textContent = DOW[d.getDay()] + ", " + MONTHS[d.getMonth()] + " " + d.getDate();
     $("goonClear").style.display = g ? "block" : "none";
     paintGoon();
@@ -2356,6 +2392,7 @@
     if (ans.gooned == null || ans.porn == null) return;
     var k = key(goonDay);
     goon[k] = { gooned: ans.gooned, porn: ans.porn };
+    if (ans.gooned) goon[k].times = timesVal();
     save();
     pushGoon(k);
     closeGoon();
@@ -2658,6 +2695,9 @@
   }
   // Every update, newest first. "go" is what its Try button does (if it has one).
   var UPDATES = [
+    { title: "How many times", date: "Dec 28, 2026",
+      text: "Goon Tracker: after \u201cYes\u201d, a counter asks how many times. Days with more than one get a second orange ring in the calendar (the number shows in Week view and when you tap the day).",
+      btn: "Open Goon Tracker", go: function () { openTracker("goon"); } },
     { title: "Locked days", date: "Dec 23, 2026",
       text: "In Day Tracker, the lock next to a day's writing hides it until you type your lock password. New accounts are asked to make a lock password (Face ID can be added after). This button shows that screen as a test, and nothing is saved.",
       btn: "Show the password screen", go: function () { openLockSetup({ signup: true, test: true }); } },
