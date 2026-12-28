@@ -1743,7 +1743,26 @@
 
   // For the year view there are too many circles for the phone to move one by one smoothly,
   // so for half a second they're drawn on a single canvas laid over the calendar instead.
-  function canvasFlip(page, dots, before) {
+  // Where a circle's little red "watched" dot really is (its size, its white edge, and how far it sits
+  // from the circle's centre), read from the page, so the moving picture matches it exactly
+  function badgeOf(e, rect) {
+    if (!e.classList.contains("watched")) return null;
+    var cs = getComputedStyle(e, "::after"), w = parseFloat(cs.width) || 5;
+    var ring = (cs.boxShadow.match(/(-?[\d.]+)px\s*(?:,|$)/) || [0, 1.5])[1];
+    return {
+      dx: rect.right - (parseFloat(cs.right) || 0) - w / 2 - (rect.left + rect.width / 2),
+      dy: rect.top + (parseFloat(cs.top) || 0) + w / 2 - (rect.top + rect.height / 2),
+      r: w / 2, ring: parseFloat(ring) || 1.5
+    };
+  }
+  // The "2+" ring's gap and thickness, read from the page the same way
+  function multiOf(e) {
+    if (!e.classList.contains("multi")) return null;
+    var n = (getComputedStyle(e).boxShadow.match(/(-?[\d.]+)px\s*(?:,|$)/g) || []).map(parseFloat);
+    if (n.length < 2) return null;
+    return { gap: n[0], out: n[1] };
+  }
+  function canvasFlip(page, dots, before, badgesBefore) {
     var mr = main.getBoundingClientRect(), items = [];
     Array.prototype.forEach.call(dots, function (e) {
       var a = before[e.dataset.k], b = e.getBoundingClientRect();
@@ -1752,7 +1771,9 @@
       var filled = bg && bg !== "transparent" && !/rgba\(\s*0,\s*0,\s*0,\s*0\s*\)/.test(bg);
       items.push({ a: a, b: b, fill: filled ? bg : null, stroke: cs.borderTopColor, sw: parseFloat(cs.borderTopWidth) || 0,
         today: e.classList.contains("today"), watched: e.classList.contains("watched"),
-        golden: e.classList.contains("golden"), multi: e.classList.contains("multi") });
+        golden: e.classList.contains("golden"), multi: e.classList.contains("multi"),
+        badgeA: badgesBefore && badgesBefore[e.dataset.k], badgeB: badgeOf(e, b),
+        multiA: badgesBefore && badgesBefore["m" + e.dataset.k], multiB: multiOf(e) });
     });
     var dpr = window.devicePixelRatio || 1;
     var cv = document.createElement("canvas");
@@ -1801,13 +1822,15 @@
           ctx.restore();
         }
         if (it.multi) { // "more than once": the second orange ring travels with its circle
-          var mw = Math.max(1.2, r * 0.16);
-          ctx.beginPath(); ctx.arc(x, y, r + mw * 1.1 + mw / 2, 0, 6.2832);
+          var MA = it.multiA || it.multiB || { gap: 1.5, out: 2.75 }, MB = it.multiB || MA;
+          var gap = MA.gap + (MB.gap - MA.gap) * k, out = MA.out + (MB.out - MA.out) * k, mw = out - gap;
+          ctx.beginPath(); ctx.arc(x, y, r + gap + mw / 2, 0, 6.2832);
           ctx.lineWidth = mw; ctx.strokeStyle = GOON_COLORS.gooned; ctx.stroke();
         }
-        if (it.watched) { // the Goon Tracker's red "watched" dot travels too
-          var wr = Math.max(2.5, r * 0.42), wx = x + r * 0.7, wy = y - r * 0.7;
-          ctx.beginPath(); ctx.arc(wx, wy, wr + 1.5, 0, 6.2832); ctx.fillStyle = "#212121"; ctx.fill();
+        if (it.watched && it.badgeB) { // the red "watched" dot moves and resizes along with its circle
+          var A = it.badgeA || it.badgeB, B = it.badgeB, mix = function (p, q) { return p + (q - p) * k; };
+          var wx = x + mix(A.dx, B.dx), wy = y + mix(A.dy, B.dy), wr = mix(A.r, B.r), wring = mix(A.ring, B.ring);
+          ctx.beginPath(); ctx.arc(wx, wy, wr + wring, 0, 6.2832); ctx.fillStyle = "#212121"; ctx.fill();
           ctx.beginPath(); ctx.arc(wx, wy, wr, 0, 6.2832); ctx.fillStyle = WATCH_RED; ctx.fill();
         }
         if (it.today) { // today's grey ring travels with its circle
@@ -1832,9 +1855,13 @@
     $("datesSwitch").classList.toggle("on", showDates); // the switch moves straight away
     var page = pager && pager.children[1];
     if (!page || !Element.prototype.animate || drag || animating) { applyDates(); safeRender(); return; }
-    var before = {};
+    var before = {}, badgesBefore = {};
     Array.prototype.forEach.call(page.querySelectorAll("[data-k]"), function (e) {
       before[e.dataset.k] = e.getBoundingClientRect();
+      var bg = badgeOf(e, before[e.dataset.k]);
+      if (bg) badgesBefore[e.dataset.k] = bg;
+      var mb = multiOf(e);
+      if (mb) badgesBefore["m" + e.dataset.k] = mb;
     });
     var oldAvg = page.querySelector(".avg"), avgBefore = oldAvg && oldAvg.getBoundingClientRect();
     var oldRing = ringEl(page), ringBefore = oldRing && oldRing.getBoundingClientRect();
@@ -1864,7 +1891,7 @@
         { transform: "none" }
       ], ease);
     }
-    if (dots.length > 100) canvasFlip(page, dots, before); // the year: hundreds of circles
+    if (dots.length > 100) canvasFlip(page, dots, before, badgesBefore); // the year: hundreds of circles
     else Array.prototype.forEach.call(dots, function (e) {
       if (e === newRing) return;
       var a = before[e.dataset.k], b = e.getBoundingClientRect();
